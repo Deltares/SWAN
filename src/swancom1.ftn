@@ -885,6 +885,12 @@
       LOGICAL :: SWEEP_BY_COLUMNS
       INTEGER :: SWEEP_STEP, SWEEP_STEPS, PREDICTOR_LINE
       INTEGER :: SWEEP_OFFSET, PAIRED_LINES, SWEEP_INDEX
+      INTEGER :: PREDICTOR_AXIS
+      INTEGER :: DISPERSION_POINTS, DISPERSION_STATUS, DISPERSION_POINT
+      REAL(KIND=SWAN_REAL_KIND), ALLOCATABLE, DIMENSION(:,:,:) ::
+     &   DISPERSION
+      REAL(KIND=SWAN_REAL_KIND), DIMENSION(MSC) :: GROUP_RATIO,
+     &                                            GROUP_RATIO_DERIV
       REAL, DIMENSION(:), ALLOCATABLE :: HSAC0,HSDIFC                     40.41
       REAL, DIMENSION(:), ALLOCATABLE :: SACC0,TMDIFC                     40.93
 
@@ -1190,6 +1196,36 @@
       IF ( IWIND.EQ.8 ) MEMSINB = 0.                                      40.88
       IF ( LSETUP.GT.0 ) SETPDA = 0.                                      40.31
 
+!     The intrinsic dispersion relation only needs frequency and depth
+!     when mud is inactive. Reuse it while the depth is fixed.
+      DISPERSION_POINTS = 0
+      IF (NSTATC.EQ.0 .AND. LSETUP.EQ.0 .AND. IMUD.EQ.0
+     &    .AND. .NOT.LTRACE .AND. ITEST.LT.100) THEN
+         ALLOCATE(DISPERSION(MSC,MCGRD,2), STAT=DISPERSION_STATUS)
+         IF (DISPERSION_STATUS.EQ.0) THEN
+            DISPERSION_POINTS = MCGRD
+            DO DISPERSION_POINT = 1, DISPERSION_POINTS
+               IF (COMPDA(DISPERSION_POINT,JDP2).LE.DEPMIN) THEN
+                  DISPERSION(:,DISPERSION_POINT,1) = -1.0_SWAN_REAL_KIND
+                  DISPERSION(:,DISPERSION_POINT,2) = 0.0_SWAN_REAL_KIND
+               ELSE
+                  CALL KSCIP1(MSC, SPCSIG,
+     &                        COMPDA(DISPERSION_POINT,JDP2),
+     &                        DISPERSION(1,DISPERSION_POINT,1),
+     &                        DISPERSION(1,DISPERSION_POINT,2),
+     &                        GROUP_RATIO, GROUP_RATIO_DERIV)
+               END IF
+            END DO
+         END IF
+      END IF
+      IF (DISPERSION_POINTS.EQ.0) THEN
+         ALLOCATE(DISPERSION(MSC,0,2), STAT=DISPERSION_STATUS)
+         IF (DISPERSION_STATUS.NE.0) THEN
+            CALL MSGERR(4,'Cannot allocate empty dispersion workspace')
+            RETURN
+         END IF
+      END IF
+
 !----------------------------------------------------------------------   40.31
 !     End initialization shared arrays.                                   40.31
 !----------------------------------------------------------------------   40.31
@@ -1203,6 +1239,7 @@
 !$OMP PARALLEL DEFAULT(SHARED)                                            40.22
 !$OMP+PRIVATE(PAIR_SWEEPS, SWEEP_STEP, SWEEP_STEPS)
 !$OMP+PRIVATE(REPORT_SWEEP, PREDICTOR_LINE, SWEEP_INDEX)
+!$OMP+PRIVATE(PREDICTOR_AXIS)
 !$OMP+PRIVATE(ITER, SWPDIR, IX, IY, II, IJ, IK)                           40.41 40.22
 !$OMP+PRIVATE(CAX, CAY, CAX1, CAY1, CAS, CAD, CGO, KWAVE, DMW)            40.59 40.22
 !$OMP+PRIVATE(SIGFT, CGFT, UXFT, UYFT, CFT, RFT, SFT, WFT, WSAVE)         41.90
@@ -1768,6 +1805,16 @@
 !JAC               SWPDIR = MOD(ISWP+3,4)+1                                   40.30
 !JAC            END IF                                                        40.30
 
+!           Both startup sweeps use the completed common upstream line.
+            PREDICTOR_AXIS = 0
+!WFR            IF (PAIR_SWEEPS .AND. SWEEP_INDEX.GE.2 .AND.
+!WFR     &          SWEEP_INDEX.LE.3 .AND. ISURF.EQ.1) THEN
+!WFR               IF (SWEEP_BY_COLUMNS) THEN
+!WFR                  PREDICTOR_AXIS = 2
+!WFR               ELSE
+!WFR                  PREDICTOR_AXIS = 1
+!WFR               END IF
+!WFR            END IF
 !           Initialize LLOCK in parallel                                  40.31
 !           Make .FALSE. at grid points where depth is negative           40.31
 !$          DO IY = I1MYC,I2MYC                                           40.31
@@ -2106,7 +2153,8 @@
      &            MEMQCM           ,MEMQCB           ,                    41.91 41.90
      &            ISLMIN           ,NFLIM            ,NRSCAL           ,  40.23
      &            MEMSINA          ,MEMSINB          ,                    40.88
-     &            CAX1             ,CAY1                                  40.22
+     &            CAX1             ,CAY1             ,PREDICTOR_AXIS,
+     &            DISPERSION_POINTS,DISPERSION
      &                                                                 )
 !TIMG                CALL SWTSTO(104)                                          40.23
 !MPI                IF (STPNOW()) RETURN                                      34.01
@@ -2681,7 +2729,8 @@
      &                   MEMQCM   ,MEMQCB   ,                             41.91 41.90
      &                   ISLMIN   ,NFLIM    ,NRSCAL   ,                   40.23
      &                   MEMSINA  ,MEMSINB  ,                             40.88
-     &                   CAX1,CAY1                                        33.08
+     &                   CAX1,CAY1,PREDICTOR_AXIS,
+     &                   DISPERSION_POINTS,DISPERSION
      &                                                 )
 !
 !************************************************************************
@@ -3201,6 +3250,12 @@
       INTEGER IENT, NLINK, ILINK, II, INDEX, ID, IDC, ISC,
      &        ID_MIN, ID_MAX, IDDUM
       REAL SP, TEMP
+      INTEGER, INTENT(IN) :: PREDICTOR_AXIS
+      INTEGER, INTENT(IN) :: DISPERSION_POINTS
+      REAL(KIND=SWAN_REAL_KIND), INTENT(IN),
+     &   DIMENSION(MSC,DISPERSION_POINTS,2) :: DISPERSION
+      INTEGER :: BREAK_DONOR
+      REAL(KIND=SWAN_REAL_KIND) :: BREAK_NORMAL(2)
 !
       SAVE IENT
       DATA IENT/0/
@@ -3509,8 +3564,16 @@
 !     *** in the gridpoints of the stencil                  ***
 
 !TIMG      CALL SWTSTA(110)                                                    40.23
-      CALL SWAPAR ( COMPDA(1,JDP2), COMPDA(1,JMUDL2),                     40.59 40.41
-     &              KWAVE, CGO, DMW, SPCSIG )                             40.59 40.41
+      IF (DISPERSION_POINTS.GT.0) THEN
+         DO IC = 1, ICMAX
+            KWAVE(:,IC) = DISPERSION(:,KCGRD(IC),1)
+            CGO(:,IC) = DISPERSION(:,KCGRD(IC),2)
+            DMW(:,IC) = 0.0_SWAN_REAL_KIND
+         END DO
+      ELSE
+         CALL SWAPAR(COMPDA(1,JDP2), COMPDA(1,JMUDL2),
+     &               KWAVE, CGO, DMW, SPCSIG)
+      END IF
 !TIMG      CALL SWTSTO(110)                                                    40.23
 !
 !     *** compute the propagation velocities CAX and CAY        ***
@@ -3716,6 +3779,19 @@
 !       *** compute source terms and fill the matrix ***
 !
 !TIMG        CALL SWTSTA(117)                                                  40.23
+        BREAK_DONOR = 0
+        BREAK_NORMAL = 0.0_SWAN_REAL_KIND
+!       The shared starting balance requires both transverse stencils.
+        IF (PREDICTOR_AXIS.GT.0 .AND. ACUPDA .AND. ICMAX.GE.5
+     &      .AND. IX.GT.1 .AND. IX.LT.MXC
+     &      .AND. IY.GT.1 .AND. IY.LT.MYC) THEN
+           IF (ALL(KCGRD(2:5).GT.1) .AND.
+     &         ALL(COMPDA(KCGRD(2:5),JDP2).GE.DEPMIN)) THEN
+              BREAK_DONOR = KCGRD(PREDICTOR_AXIS+1)
+              BREAK_NORMAL = [RDX(PREDICTOR_AXIS),
+     &                        RDY(PREDICTOR_AXIS)]
+           END IF
+        END IF
         IF ( IGEN.NE.4 ) THEN                                             41.90
         CALL SOURCE (ITER   ,IX                  ,IY                  ,
      &  SWPDIR              ,KWAVE               ,SPCSIG              ,   30.72
@@ -3755,7 +3831,7 @@
      &  COMPDA(1,JAICE2)    ,COMPDA(1,JHICE2)    ,                        41.75
      &  COMPDA(1,JURSEL)    ,LSWMAT(1,1,JABIN)   ,REFLSO              ,   40.41 40.03
      &  COMPDA(1,JTAUW)     ,COMPDA(1,JBIPH)                              41.97
-     & ,URMSTOP                                                           40.88
+     & ,URMSTOP,BREAK_DONOR,BREAK_NORMAL,PREDICTOR_AXIS+1
      &                                                                )   30.21
         ENDIF
         IF ( IQCM.GT.0 .OR. IGEN.EQ.4 ) THEN                              41.90
@@ -7067,7 +7143,8 @@
      &                     AICE2      ,HICE2      ,                       41.75
      &                     URSELL     ,ANYBIN     ,REFLSO     ,           40.41 40.03
      &                     TAUWV      ,BIPHAS                             41.97
-     &                    ,URMSTOP                                        40.88
+     &                    ,URMSTOP,BREAK_DONOR,BREAK_NORMAL,
+     &                    BREAK_DONOR_SLOT
      &                                                        )           30.21
 !
 !****************************************************************
@@ -7417,6 +7494,18 @@
      &         SNLC1   ,FACHFR  ,DAL1    ,DAL2    ,DAL3    ,
      &         UFRIC   ,SMEBRK  ,HS      ,XIS     ,KTETA   ,
      &         AICELOC ,HICELOC ,DISBK
+      INTEGER, INTENT(IN) :: BREAK_DONOR, BREAK_DONOR_SLOT
+      REAL(KIND=SWAN_REAL_KIND), INTENT(IN) :: BREAK_NORMAL(2)
+      REAL(KIND=SWAN_REAL_KIND) :: BREAK_VARIANCE, BREAK_QB, BREAK_SIGMA
+      REAL(KIND=SWAN_REAL_KIND) :: INCIDENT_VARIANCE, INCIDENT_FLUX
+      REAL(KIND=SWAN_REAL_KIND) :: PROPAGATION_RATE, BREAKING_RATE
+      REAL(KIND=SWAN_REAL_KIND) :: SATURATION_VARIANCE
+      REAL(KIND=SWAN_REAL_KIND) :: LOW_VAR, HIGH_VAR
+      REAL(KIND=SWAN_REAL_KIND) :: INCIDENT_DSIG(MSC), NORMAL_DSIG(MSC)
+      REAL(KIND=SWAN_REAL_KIND) :: NORMAL_VELOCITY(MDC), WEIGHT(MSC)
+      REAL(KIND=SWAN_REAL_KIND), PARAMETER :: ZERO=0.0_SWAN_REAL_KIND
+      REAL(KIND=SWAN_REAL_KIND), PARAMETER :: HALF=0.5_SWAN_REAL_KIND
+      INTEGER :: IBALANCE
 !
       REAL  :: AC2(MDC,MSC,MCGRD)                                         30.21
       REAL  :: DEP2(MCGRD)
@@ -7604,11 +7693,65 @@
 !TIMG      CALL SWTSTO(144)                                                    41.75
 !
 !TIMG      CALL SWTSTA(131)                                                    40.23
+      BREAK_VARIANCE = ETOT
+      BREAK_QB = QBLOC
+      BREAK_SIGMA = SMEBRK
+      IF (BREAK_DONOR.GT.1 .AND. HM.GT.ZERO .AND. KTETA.GT.ZERO) THEN
+!        Use the completed upstream line to estimate the incoming
+!        action flux through the common face of the two sweeps.
+         NORMAL_VELOCITY = MAX(ZERO, BREAK_NORMAL(1)*ECOS +
+     &                               BREAK_NORMAL(2)*ESIN)
+         WEIGHT = SPCSIG**2 * (FRINTF*DDIR)
+         WEIGHT(MSC) = WEIGHT(MSC) + DDIR*SPCSIG(MSC)**2*PWTAIL(6)
+         DO IS = 1, MSC
+           INCIDENT_DSIG(IS) = WEIGHT(IS) *
+     &         SUM(AC2(:,IS,BREAK_DONOR),
+     &             MASK=NORMAL_VELOCITY.GT.ZERO)
+           NORMAL_DSIG(IS) = WEIGHT(IS) *
+     &         SUM(NORMAL_VELOCITY*AC2(:,IS,BREAK_DONOR))
+         END DO
+         INCIDENT_VARIANCE = SUM(INCIDENT_DSIG)
+         IF (INCIDENT_VARIANCE.GT.ZERO) THEN
+           INCIDENT_FLUX = SUM(NORMAL_DSIG*CGO(:,BREAK_DONOR_SLOT))
+           PROPAGATION_RATE = SUM(NORMAL_DSIG*CGO(:,1)) /
+     &                        INCIDENT_VARIANCE
+           IF (PROPAGATION_RATE.GT.ZERO .AND. INCIDENT_FLUX.GT.ZERO)
+     &     THEN
+!            Hold the spectral shape fixed and solve the scalar action
+!            balance at the receiving depth. The loss is monotone.
+             BREAK_SIGMA = SUM(SPCSIG*INCIDENT_DSIG) /
+     &                     INCIDENT_VARIANCE
+             BREAKING_RATE = PSURF(1)*BREAK_SIGMA*KTETA / PI
+             SATURATION_VARIANCE = KTETA*HM**2 / 8.0_SWAN_REAL_KIND
+             BREAK_VARIANCE = INCIDENT_FLUX /
+     &                        (PROPAGATION_RATE+BREAKING_RATE)
+             IF (BREAK_VARIANCE.GE.SATURATION_VARIANCE) THEN
+               BREAK_QB = 1.0_SWAN_REAL_KIND
+             ELSE
+               LOW_VAR = ZERO
+               HIGH_VAR = MIN(SATURATION_VARIANCE,
+     &                        INCIDENT_FLUX/PROPAGATION_RATE)
+               DO IBALANCE = 1, 15
+                 BREAK_VARIANCE = HALF*(LOW_VAR+HIGH_VAR)
+                 CALL FRABRE(HM,BREAK_VARIANCE,BREAK_QB,KTETA)
+                 IF (PROPAGATION_RATE*BREAK_VARIANCE +
+     &               BREAKING_RATE*SATURATION_VARIANCE*BREAK_QB
+     &               .LT.INCIDENT_FLUX) THEN
+                   LOW_VAR = BREAK_VARIANCE
+                 ELSE
+                   HIGH_VAR = BREAK_VARIANCE
+                 END IF
+               END DO
+             END IF
+           END IF
+         END IF
+      END IF
       IF (ISURF .GE. 1) THEN
 !
 !         *** calculate surf breaking source term (5 formulations) ***    41.03
 !
-          CALL SSURF (ETOT    ,HM      ,QBLOC   ,SMEBRK  ,KTETA   ,       41.47
+          CALL SSURF (BREAK_VARIANCE, HM, BREAK_QB, BREAK_SIGMA,
+     &                KTETA,
      &                KMESPC  ,SPCSIG  ,AC2     ,IMATRA  ,                30.81
      &                IMATDA  ,IDCMIN  ,IDCMAX  ,PLWBRK  ,
      &                ISSTOP  ,DISSC0  ,DISSC1  ,DISBK   ,ITER    )       41.91 40.67 40.61 30.21

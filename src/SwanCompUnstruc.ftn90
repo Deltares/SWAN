@@ -1169,7 +1169,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                                        compda(1,JAICE2)    , compda(1,JHICE2)    ,                                             &
                                        compda(1,JURSEL)    , anybin              , reflso              , compda(1,JTAUW)     , &
                                        compda(1,JBIPH)                                                                         &
-                                      ,urmstop                                                                                 &
+                                      ,urmstop, 0, [0.0, 0.0], 1               &
                                                                                                                              )
                          endif
                          if ( IQCM > 0 .or. IGEN == 4 ) then

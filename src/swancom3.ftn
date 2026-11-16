@@ -35,6 +35,7 @@
 !
 !****************************************************************
 !
+      USE SWCOMM2, ONLY: SWAN_REAL_KIND
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
@@ -321,16 +322,18 @@
       INTEGER  IS    ,ID    ,ITER  ,
      &         IDWMIN,IDWMAX,IDDUM ,ISSTOP
 !
-      REAL     WIND10,THETA ,THETAW,EDML  ,ARG1  ,ARG2  ,
+      REAL     WIND10,THETAW,EDML  ,ARG1  ,ARG2  ,
      &         ALPM  ,ALPMD ,TEMP1 ,TEMP2 ,FACTA ,FACTB ,
      &         ADUM  ,BDUM  ,CINV  ,SIGTPI,SIGMA ,TWOPI ,TAUINV,
      &         SIGPK ,SIGPKD,DND   ,ETOTW ,ALIM1D,
      &         CTW   ,STW   ,COSDIF,                                      40.41
-     &         DIRDIS,AC2CEN,DTHETA
+     &         AC2CEN,DTHETA
       REAL, INTENT(IN) :: AICELOC                                         41.75
 !
       REAL  :: AC2(MDC,MSC,MCGRD)
       REAL  :: ALIMW(MDC,MSC)
+      REAL(KIND=SWAN_REAL_KIND) :: WIND_COSINE(MDC)
+      REAL(KIND=SWAN_REAL_KIND) :: WIND_SPREADING(MDC)
       REAL  :: IMATDA(MDC,MSC), IMATRA(MDC,MSC)
 !     Changed ICMAX to MICMAX, since MICMAX doesn't vary over gridpoint   40.22
       REAL  :: KWAVE(MSC,MICMAX)                                          40.22
@@ -407,6 +410,25 @@
       ALPMD  = 0.0081 + ( 0.013 - 0.0081 ) * EXP ( -1. * DND )
       ALPM   = MIN ( 0.155  ,  MAX ( ALPMD , ALPM ) )
 !
+!     Wind-relative directions and spreading are independent of frequency.
+!     The first guess in third generation follows the directional
+!     spreading of the deep water growth curves.
+!
+      DO ID = 1, MDC
+        WIND_COSINE(ID) = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW
+      ENDDO
+      DO IDDUM = IDWMIN, IDWMAX
+        ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+        IF (ITER.EQ.1 .AND. IGEN.EQ.3) THEN
+          WIND_SPREADING(ID) = 0.434917_SWAN_REAL_KIND *
+     &       MAX(0.0_SWAN_REAL_KIND, WIND_COSINE(ID))**
+     &       0.6_SWAN_REAL_KIND
+        ELSE
+          WIND_SPREADING(ID) = (2.0_SWAN_REAL_KIND/PI) *
+     &       WIND_COSINE(ID)**2
+        ENDIF
+      ENDDO
+!
 !     *** Calculate the limiting spectrum in terms of action density   ***
 !     *** for the wind sea part (centered around the local wind        ***
 !     *** direction). For conversion of f^-5 --> k^-3 and coefficients ***
@@ -419,20 +441,7 @@
         ALIM1D = TEMP1 * TEMP2 / SPCSIG(IS)                               30.72
         DO IDDUM = IDWMIN, IDWMAX
           ID     = MOD ( IDDUM - 1 + MDC, MDC ) + 1
-          THETA  = SPCDIR(ID,1)                                           30.82
-          COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                    40.41
-!
-!     For better convergence the first guess of the directional spreading 32.06
-!     is modified in third generation mode. The new formulation better    32.06
-!     fits the directional spreading of the deep water growth curves.     32.06
-!
-          IF ((ITER.EQ.1).AND.(IGEN.EQ.3)) THEN                           32.06
-            DIRDIS = 0.434917 * (MAX(0., COSDIF))**0.6                    40.41 32.06
-          ELSE                                                            32.06
-            DIRDIS = (2./PI) * COSDIF**2                                  40.41
-          END IF                                                          32.06
-!
-          ALIMW(ID,IS) = ALIM1D * DIRDIS
+          ALIMW(ID,IS) = ALIM1D * WIND_SPREADING(ID)
           AC2CEN       = AC2(ID,IS,KCGRD(1))
           IF ( AC2CEN .LE. ALIMW(ID,IS) ) THEN
             GROWW(ID,IS) = .TRUE.
@@ -464,7 +473,7 @@
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
           ID     = MOD ( IDDUM - 1 + MDC, MDC ) + 1
           DTHETA = SPCDIR(ID,1) - THETAW                                  30.82
-          COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                    40.41
+          COSDIF = WIND_COSINE(ID)
           AC2CEN = AC2(ID,IS,KCGRD(1))
 !
           SWIND_EXP = 0.                                                  40.13

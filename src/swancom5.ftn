@@ -120,6 +120,9 @@
 !
       INTEGER IC, IENT, IXY
       REAL    VIRT, DET, DX1, DX2, DY1, DY2
+      REAL(KIND=SWAN_REAL_KIND) :: CENTER_X(2), CENTER_Y(2)
+      REAL(KIND=SWAN_REAL_KIND) :: CENTER_DET, CENTER_SCALE
+      REAL(KIND=SWAN_REAL_KIND), PARAMETER :: HALF=0.5_SWAN_REAL_KIND
 !
 !  7. Common blocks used
 !
@@ -184,6 +187,28 @@
           DY2 = YCGRID(IXCGRD(1),IYCGRD(1))-YCGRID(IXCGRD(3),IYCGRD(3))
         ENDIF                                                             32.02
       ENDIF                                                               33.09
+!
+!     Form one common metric from both sides of each wet grid axis.
+!     Reversing a sweep reverses its coordinate axis and its derivative.
+      IF (OPTG.EQ.3 .AND. .NOT.ONED .AND. ICMAX.GE.5) THEN
+        IF (ALL(KCGRD(2:5).GT.1)) THEN
+          CENTER_X = HALF * [
+     &      XCGRID(IXCGRD(5),IYCGRD(5))-XCGRID(IXCGRD(2),IYCGRD(2)),
+     &      XCGRID(IXCGRD(4),IYCGRD(4))-XCGRID(IXCGRD(3),IYCGRD(3))]
+          CENTER_Y = HALF * [
+     &      YCGRID(IXCGRD(5),IYCGRD(5))-YCGRID(IXCGRD(2),IYCGRD(2)),
+     &      YCGRID(IXCGRD(4),IYCGRD(4))-YCGRID(IXCGRD(3),IYCGRD(3))]
+          CENTER_DET = CENTER_X(1)*CENTER_Y(2) -
+     &                 CENTER_X(2)*CENTER_Y(1)
+          CENTER_SCALE = NORM2(CENTER_X)*NORM2(CENTER_Y)
+          IF (ABS(CENTER_DET).GT.EPSILON(CENTER_DET)*CENTER_SCALE) THEN
+            DX1 = CENTER_X(1)
+            DX2 = CENTER_X(2)
+            DY1 = CENTER_Y(1)
+            DY2 = CENTER_Y(2)
+          END IF
+        END IF
+      END IF
 !
       DET    =  DY2*DX1 - DY1*DX2
       RDX(1) =  DY2/DET
@@ -3780,6 +3805,7 @@
 
 !****************************************************************
 !
+      USE SWCOMM2, ONLY: SWAN_REAL_KIND
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
@@ -3978,16 +4004,7 @@
 !
 !           *** fill the lower diagonal and the diagonal ***
 !
-            IF ( C1 .GT. 1.E-8 .AND. C2 .GT. 1.E-8 ) THEN
-              PCD1 = PN2 * C1
-              PCD2 = PN1 * C2
-            ELSE IF ( C1 .LT. -1.E-8 .AND. C2 .LT. -1.E-8 ) THEN
-              PCD1 = PN1 * C1
-              PCD2 = PN2 * C2
-            ELSE
-              PCD1 = PNH * C1
-              PCD2 = PNH * C2
-            END IF
+            CALL TURNING_FACE(C1, C2, PCD1, PCD2)
 !
             RHS12 = 0.
             IF (IIDM.EQ.0 .AND. C2.LT.0.) THEN
@@ -4004,16 +4021,7 @@
               ENDIF
             ENDIF
 !
-            IF ( C2 .GT. 1.E-8 .AND. C3 .GT. 1.E-8 ) THEN
-              PCD2 = PN2 * C2
-              PCD3 = PN1 * C3
-            ELSE IF ( C2 .LT. -1.E-8 .AND. C3 .LT. -1.E-8 ) THEN
-              PCD2 = PN1 * C2
-              PCD3 = PN2 * C3
-            ELSE
-              PCD2 = PNH * C2
-              PCD3 = PNH * C3
-            END IF
+            CALL TURNING_FACE(C2, C3, PCD2, PCD3)
 !
             RHS23 = 0.
             IF (IIDP.EQ.0 .AND. C2.GT.0.) THEN
@@ -4048,9 +4056,25 @@
 5021    FORMAT (' STRSD : PN1 PN2 PNH DD      :',4E12.4)
       END IF
 !
-!     End of subroutine STRSD
-      RETURN
-      END
+      CONTAINS
+
+      SUBROUTINE TURNING_FACE(CLEFT, CRIGHT, PLEFT, PRIGHT)
+      IMPLICIT NONE
+      REAL(KIND=SWAN_REAL_KIND), INTENT(IN) :: CLEFT, CRIGHT
+      REAL(KIND=SWAN_REAL_KIND), INTENT(OUT) :: PLEFT, PRIGHT
+
+      REAL(KIND=SWAN_REAL_KIND) :: FACE_SPEED, BIAS
+      REAL(KIND=SWAN_REAL_KIND), PARAMETER :: HALF=0.5_SWAN_REAL_KIND
+
+!     Interpolate ctheta at the face and choose the upwind bias from
+!     that speed. Adjacent rows of the matrix share both coefficients.
+      FACE_SPEED = HALF*(CLEFT + CRIGHT)
+      BIAS = PNUMS(6)*ABS(FACE_SPEED)
+      PLEFT = PNH*(FACE_SPEED + BIAS)
+      PRIGHT = PNH*(FACE_SPEED - BIAS)
+      END SUBROUTINE TURNING_FACE
+
+      END SUBROUTINE STRSD
 !
 !****************************************************************
 !
