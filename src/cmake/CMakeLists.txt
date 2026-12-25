@@ -395,7 +395,14 @@ if(BUILD_TESTING)
     target_include_directories(swan_coordinate_test PRIVATE
         ${SWANMOD_MODULE_DIRECTORY}
         ${SWANMOD_MODULE_DIRECTORY}/$<CONFIG>)
-    target_link_libraries(swan_coordinate_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # HRextensions and SWAN's main library have circular static dependencies.
+        target_link_libraries(swan_coordinate_test PRIVATE
+            "$<LINK_GROUP:RESCAN,${SWANLIB},swanmod,swanmod_xnl,swanmod_io,swanmod_core,swanmod_base>"
+            netCDF::netcdff)
+    else()
+        target_link_libraries(swan_coordinate_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+    endif()
     if(WIN32 AND USE_MPI)
         target_link_directories(swan_coordinate_test PRIVATE "${mpi_library_path}")
         target_link_libraries(swan_coordinate_test PRIVATE "${mpi_fortran_library}")
