@@ -29,7 +29,7 @@ RUN <<"EOF"
 mkdir /tmp/swan-sandbox-build
 cd /tmp/swan-sandbox-build
 curl -fL -o bubblewrap-0.5.0.tar.xz \
-    https://github.com/containers/bubblewrap/releases/download/0.5.0/bubblewrap-0.5.0.tar.xz
+    https://github.com/containers/bubblewrap/releases/download/v0.5.0/bubblewrap-0.5.0.tar.xz
 tar -xf bubblewrap-0.5.0.tar.xz
 cd bubblewrap-0.5.0
 ./configure \
