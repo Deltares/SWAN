@@ -1,0 +1,41 @@
+{
+    "version": 8,
+    "configurePresets": [
+        {
+            "name": "swan-debug",
+            "displayName": "SWAN Debug",
+            "binaryDir": "${sourceDir}/../../build",
+            "generator": "Unix Makefiles",
+            "cacheVariables": {
+                "CONFIGURATION_TYPE:STRING": "swan",
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/../../build/install",
+                "CMAKE_BUILD_TYPE": "Debug"
+            }
+        },
+        {
+            "name": "swan-release",
+            "displayName": "SWAN Release",
+            "binaryDir": "${sourceDir}/../../build_swan_release",
+            "generator": "Unix Makefiles",
+            "cacheVariables": {
+                "CONFIGURATION_TYPE:STRING": "swan",
+                "CMAKE_INSTALL_PREFIX": "${sourceDir}/../../build_swan_release/install",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "swan-debug-build",
+            "displayName": "SWAN Debug Build",
+            "configurePreset": "swan-debug",
+            "jobs": 24
+        },
+        {
+            "name": "swan-release-build",
+            "displayName": "SWAN Release Build",
+            "configurePreset": "swan-release",
+            "jobs": 24
+        }
+    ]
+}
