@@ -512,7 +512,7 @@
      &          RDX(MICMAX), RDY(MICMAX)                                  40.08
 !
       LOGICAL   ANYBIN(MDC,MSC)     ,
-     &          LOWEST, LOWBIN, HGHBIN
+     &          LOWEST, LOWBIN, HGHBIN, SWEEP_REGULAR
 !
       SAVE IENT
       DATA IENT/0/
@@ -542,6 +542,7 @@
       ISTOT  =     1
       ISSLOW =  9999                                                      40.13
       ISSTOP = -9999                                                      40.13
+      SWEEP_REGULAR = .FALSE.
 !
 !     --- part of computation of RDXs and RDYs moved to routine SWGEOM    40.41
 !
@@ -555,6 +556,14 @@
 !     *** DO LOOP totally organized for curvilinear 30.21       ***
 
       DO 500 IS = 1, MSC
+        IF (IS.GT.1 .AND. ICUR.LE.0 .AND. SWEEP_REGULAR) THEN
+          ANYBIN(:,IS) = ANYBIN(:,1)
+          IDCMIN(IS) = IDCMIN(1)
+          IDCMAX(IS) = IDCMAX(1)
+          SECTOR(IS) = SECTOR(1)
+          IF (IDCMIN(1).LE.IDCMAX(1)) ISSTOP = IS
+          CYCLE
+        ENDIF
         IDCLOW  = 0
         IDCHGH  = 0
         IDSUM   = 0
@@ -617,6 +626,13 @@
             IDCHGH = ID
           ENDIF
  400    CONTINUE
+        IF (IS.EQ.1) THEN
+          SWEEP_REGULAR = SECTOR(IS).LE.2 .AND. SECTOR(IS).NE.1
+          IF (IDSUM.EQ.MDC .AND. FULCIR .AND.
+     &        SECTOR(IS).NE.0) SWEEP_REGULAR = .FALSE.
+          IF (IDSUM.EQ.0 .AND. SECTOR(IS).NE.0)
+     &        SWEEP_REGULAR = .FALSE.
+        ENDIF
 !       check value of SECTOR
         IF (SECTOR(IS).EQ.1 .OR. SECTOR(IS).EQ.3) WRITE (PRTEST, 410)
      &          SWPDIR, IS, SECTOR(IS), IDSUM, IDCLOW, IDCHGH
@@ -667,7 +683,9 @@
 !     *** Determine counters for a certain sweep ***
 !
       DO 530 IDDUM = IDDLOW, IDDTOP
-        ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+        ID = IDDUM
+        IF (ID.LT.1) ID = ID + MDC
+        IF (ID.GT.MDC) ID = ID - MDC
         LOWEST = .TRUE.
         DO 430 IS = 1, MSC
           IF (ANYBIN(ID,IS)) THEN
@@ -852,7 +870,7 @@
       SUBROUTINE SPROXY (CAX        ,
      &                   CAY        ,CGO        ,ECOS       ,
      &                   ESIN       ,UX2        ,UY2        ,
-     &                   SWPDIR
+     &                   SWPDIR     ,OLD_LEVEL
      &                                                      )
 !
 !****************************************************************
@@ -1041,6 +1059,7 @@
 !************************************************************************
 !
       INTEGER  IENT, IP, IC    ,IS    ,ID    ,SWPDIR
+      LOGICAL, INTENT(IN) :: OLD_LEVEL
 !
       REAL     CAX(MDC,MSC,ICMAX)          ,
      &         CAY(MDC,MSC,ICMAX)          ,
@@ -1058,6 +1077,8 @@
     2 FORMAT (' Start SPROXY ', 4I5)
 !
       DO IC = 1, ICMAX                                                    40.13
+        IF (.NOT.OLD_LEVEL .AND. (IC.EQ.4 .OR. IC.EQ.5)
+     &      .AND. .NOT.(TESTFL .AND. ITEST.GE.120)) CYCLE
         IF ( KCGRD(IC) .LE. 1 ) THEN                                      30.21
           DO 50 IS = 1, MSC
             DO 40 ID = 1 , MDC
@@ -2112,7 +2133,9 @@
      & 'IS ID IDDUM     IMATDA    IMATRA'
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE(PRINTF,2102) IS,IDDUM,ID,
      &                 IMATDA(ID,IS), IMATRA(ID,IS)
           ENDDO
@@ -2127,7 +2150,9 @@
 !
 !
         DO 100 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
 !         test output     ver 30.50
 !
           IF (NUMOBS .GT. 0) THEN
@@ -2223,7 +2248,9 @@
      & 'IS ID IDDUM     IMATDA    IMATRA'
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE(PRINTF,2102) IS,IDDUM,ID,
      &                 IMATDA(ID,IS), IMATRA(ID,IS)
 2102        FORMAT(3I3,2E12.4)
@@ -2426,7 +2453,9 @@
      & 'IS ID IDDUM     IMATDA    IMATRA'
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE(PRINTF,2102) IS,IDDUM,ID,
      &                 IMATDA(ID,IS), IMATRA(ID,IS)
           ENDDO
@@ -2439,7 +2468,9 @@
         IND6 = KCGRD(6)                                                   40.59 33.10
         IND7 = KCGRD(7)                                                   40.59 33.10
         DO 100 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
 !         find Courant number values: XMU, YMU                            40.08
 !         depending on relative size of XMU and YMU, XNUM is true or      40.08
 !         false because of RDX and RDY, XMU and YMU are always positive   40.08
@@ -2551,7 +2582,9 @@
      & 'IS ID IDDUM     IMATDA    IMATRA'
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE(PRINTF,2102) IS,IDDUM,ID,
      &                 IMATDA(ID,IS), IMATRA(ID,IS)
  2102       FORMAT(3I3,2E12.4)
@@ -2823,7 +2856,9 @@
      & 'IS ID IDDUM     IMATDA    IMATRA'
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE(PRINTF,2102) IS,IDDUM,ID,
      &                 IMATDA(ID,IS), IMATRA(ID,IS)
           ENDDO
@@ -2911,7 +2946,9 @@
       DO 200 IS = 1, ISSTOP
 
         DO 100 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
 
           IF (WAVAGE.GT.0.) THEN                                          33.08
 !           calculate DSS,DXX,DXY for the central grid point (IC=1)       33.08
@@ -3052,7 +3089,9 @@
      & 'IS ID IDDUM     IMATDA    IMATRA'
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE(PRINTF,2102) IS,IDDUM,ID,
      &                 IMATDA(ID,IS), IMATRA(ID,IS)
  2102       FORMAT(3I3,2E12.4)
@@ -3249,7 +3288,9 @@
       IF (LTRACE) CALL STRACE (IENT,'STRSSI')
 !
       DO 500 IDDUM = IDDLOW, IDDTOP
-        ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+        ID = IDDUM
+        IF (ID.LT.1) ID = ID + MDC
+        IF (ID.GT.MDC) ID = ID - MDC
         IF (ISCMIN(ID).EQ.0) GOTO 500
         DO 400 IS = ISCMIN(ID), ISCMAX(ID)
           A1 = 0.
@@ -3364,7 +3405,9 @@
         WRITE(PRINTF,*)
      & '   IS   ID    IMAT5L       IMATDA       IMAT6U    IMATRA    CAS'
         DO IDDUM = IDDLOW, IDDTOP
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF (ISCMIN(ID).GT.0) THEN
             DO IS = ISCMIN(ID), ISCMAX(ID)
               WRITE(PRINTF,2101) IS, ID, IMAT5L(ID,IS),IMATDA(ID,IS),
@@ -3652,7 +3695,9 @@
           DS = 0.5 * ( SPCSIG(IS+1) - SPCSIG(IS-1) )                      30.72
         END IF
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           CAXCEN = ABS ( CAX(ID,IS,1) )
           CAYCEN = ABS ( CAY(ID,IS,1) )
           CASCEN = ABS ( CAS(ID,IS,1) )
@@ -3949,7 +3994,9 @@
 !
       DO 200 IS = 1, ISSTOP
         DO 100 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD (IDDUM-1+MDC, MDC) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           C2 = CAD(ID,IS,1)
           BIN2 = ANYBIN(ID,IS)
           IF (BIN2) THEN
@@ -4573,7 +4620,9 @@
       ELSE
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             IF ( ANYBIN(ID,IS) ) THEN
 !
 !             *** Computation of weighting coefs WEIG1 AND WEIG2 ***
@@ -4607,7 +4656,9 @@
  6019   FORMAT(' PREDT : POINT INDX  SWPDIR         :',2I5)
         DO IS = 1, ISSTOP
           DO IDDUM = IDCMIN(IS)-1, IDCMAX(IS)+1
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             WRITE (PRINTF,6020) IS, ID, AC2(ID,IS,KCGRD(1)),
      &                          AC2(ID,IS,KCGRD(2)),
      &                          AC2(ID,IS,KCGRD(3)),
@@ -5019,8 +5070,16 @@
       INTEGER ISC, IDC, IDM, IDP
 !
       LOGICAL  ANYBIN(MDC,MSC)
+      LOGICAL  WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
       INTEGER, SAVE :: IENT=0
       CALL STRACE (IENT, 'ADDDIS')
+!
+      WANT_RADS = JRADS.GT.1
+      WANT_GENR = WANT_RADS .OR. JGENR.GT.1 .OR. JGSXW.GT.1
+      WANT_REDS = WANT_RADS .OR. JREDS.GT.1 .OR. JRSXQ.GT.1 .OR.
+     &            JRSXT.GT.1 .OR. JRSXB.GT.1 .OR. JRSXC.GT.1
+      WANT_TRAN = WANT_RADS .OR. JTRAN.GT.1 .OR. JTSXG.GT.1 .OR.
+     &            JTSXT.GT.1 .OR. JTSXS.GT.1
 !
       ADISSIP(1:MDISP) = 0.                                               40.67
       AGENERT(1:MGENR) = 0.                                               40.85
@@ -5031,37 +5090,8 @@
         DSDD  = DDIR * FRINTF * SPCSIG(ISC)
         SDSDD = DSDD * SPCSIG(ISC)
         DO 90 IDC = 1, MDC
-          IDM = MOD ( IDC - 2 + MDC , MDC ) + 1
-          IDP = MOD ( IDC     + MDC , MDC ) + 1
-!
-          S1   = SPCSIG(ISC)
-          ACT1 = AC2(IDC,ISC,KCGRD(1))
-          IF (ISC.EQ.1) THEN
-             S2   = 0.
-             ACT2 = 0.
-          ELSE
-             S2   = SPCSIG(ISC-1)
-             ACT2 = AC2(IDC,ISC-1,KCGRD(1))
-          ENDIF
-          IF (ISC.EQ.MSC) THEN
-             S3   = 0.
-             ACT3 = 0.
-          ELSE
-             S3   = SPCSIG(ISC+1)
-             ACT3 = AC2(IDC,ISC+1,KCGRD(1))
-          ENDIF
-          IF (.NOT.FULCIR .AND. IDC.EQ.1) THEN
-             ACT4 = 0.
-          ELSE
-             ACT4 = AC2(IDM,ISC,KCGRD(1))
-          ENDIF
-          IF (.NOT.FULCIR .AND. IDC.EQ.MDC) THEN
-             ACT5 = 0.
-          ELSE
-             ACT5 = AC2(IDP,ISC,KCGRD(1))
-          ENDIF
-!
           IF (ANYBIN(IDC,ISC)) THEN
+            ACT1 = AC2(IDC,ISC,KCGRD(1))
             LEAKXY(KCGRD(1)) = LEAKXY(KCGRD(1)) + SDSDD*
      &                      LEAKC1(IDC,ISC) * AC2(IDC,ISC,KCGRD(1))
 !
@@ -5070,46 +5100,81 @@
             DO II = 1, MDISP                                              40.67
               ACONTR= SDSDD*(DISC0(IDC,ISC,II) + DISC1(IDC,ISC,II)*ACT1)  40.85
               ADISSIP(II) = ADISSIP(II) + ACONTR                          40.85 40.67
-              ARADSTR     = ARADSTR     - ACONTR                          40.85
+              IF (WANT_RADS) ARADSTR = ARADSTR - ACONTR
             ENDDO                                                         40.67
 !
 !           --- compute for each generation term                          40.85
 !
-            DO II = 1, MGENR                                              40.85
-              ACONTR= SDSDD*(GENC0(IDC,ISC,II) + GENC1(IDC,ISC,II)*ACT1)  40.85
-              AGENERT(II) = AGENERT(II) + ACONTR                          40.85
-              ARADSTR     = ARADSTR     + ACONTR                          40.85
-            ENDDO                                                         40.85
+            IF (WANT_GENR) THEN
+              DO II = 1, MGENR
+                ACONTR = SDSDD*(GENC0(IDC,ISC,II) +
+     &                          GENC1(IDC,ISC,II)*ACT1)
+                AGENERT(II) = AGENERT(II) + ACONTR
+                IF (WANT_RADS) ARADSTR = ARADSTR + ACONTR
+              ENDDO
+            ENDIF
 !
 !           --- compute for each redistribution term                      40.85
 !
-            DO II = 1, MREDS                                              40.85
-              ACONTR= SDSDD*(REDC0(IDC,ISC,II) + REDC1(IDC,ISC,II)*ACT1)  40.85
-              AREDIST(II) = AREDIST(II) + ABS(ACONTR)                     40.85
-              ARADSTR     = ARADSTR     + ACONTR                          40.85
-            ENDDO                                                         40.85
+            IF (WANT_REDS) THEN
+              DO II = 1, MREDS
+                ACONTR = SDSDD*(REDC0(IDC,ISC,II) +
+     &                          REDC1(IDC,ISC,II)*ACT1)
+                AREDIST(II) = AREDIST(II) + ABS(ACONTR)
+                IF (WANT_RADS) ARADSTR = ARADSTR + ACONTR
+              ENDDO
+            ENDIF
 !
 !           --- compute for each propagation term
 !
+            IF (WANT_TRAN) THEN
+              IDM = MOD ( IDC - 2 + MDC , MDC ) + 1
+              IDP = MOD ( IDC     + MDC , MDC ) + 1
+              S1 = SPCSIG(ISC)
+              IF (ISC.EQ.1) THEN
+                S2 = 0.
+                ACT2 = 0.
+              ELSE
+                S2 = SPCSIG(ISC-1)
+                ACT2 = AC2(IDC,ISC-1,KCGRD(1))
+              ENDIF
+              IF (ISC.EQ.MSC) THEN
+                S3 = 0.
+                ACT3 = 0.
+              ELSE
+                S3 = SPCSIG(ISC+1)
+                ACT3 = AC2(IDC,ISC+1,KCGRD(1))
+              ENDIF
+              IF (.NOT.FULCIR .AND. IDC.EQ.1) THEN
+                ACT4 = 0.
+              ELSE
+                ACT4 = AC2(IDM,ISC,KCGRD(1))
+              ENDIF
+              IF (.NOT.FULCIR .AND. IDC.EQ.MDC) THEN
+                ACT5 = 0.
+              ELSE
+                ACT5 = AC2(IDP,ISC,KCGRD(1))
+              ENDIF
             ACONTR = SDSDD* (TRAC0(IDC,ISC,1) + TRAC1(IDC,ISC,1)*ACT1)    40.85
             ATRANSP(1) = ATRANSP(1) + ABS(ACONTR)                         40.85
-            ARADSTR    = ARADSTR    - ACONTR                              40.85
+            IF (WANT_RADS) ARADSTR = ARADSTR - ACONTR
 !
             ACONTR = SDSDD* (TRAC0(IDC,ISC,2)      +                      40.85
      &                       TRAC1(IDC,ISC,2)*ACT1 +                      40.85
      &                       IMATLA(IDC,ISC) *ACT4 +                      40.85
      &                       IMATUA(IDC,ISC) *ACT5 )                      40.85
             ATRANSP(2) = ATRANSP(2) + ABS(ACONTR)                         40.85
-            ARADSTR    = ARADSTR    - ACONTR                              40.85
+            IF (WANT_RADS) ARADSTR = ARADSTR - ACONTR
 !
             ACONTR = DSDD * (TRAC0(IDC,ISC,3)           +                 40.85
      &                       TRAC1(IDC,ISC,3)* S1 *ACT1 +                 40.85
      &                       IMAT5L(IDC,ISC) * S2 *ACT2 +                 40.85
      &                       IMAT6U(IDC,ISC) * S3 *ACT3 )                 40.85
             ATRANSP(3) = ATRANSP(3) + ABS(ACONTR)                         40.85
-            ARADSTR    = ARADSTR    - ACONTR                              40.85
+            IF (WANT_RADS) ARADSTR = ARADSTR - ACONTR
+            ENDIF
 !
-            ARADSTR    = ABS(ARADSTR)                                     40.85
+            IF (WANT_RADS) ARADSTR = ABS(ARADSTR)
           ENDIF
   90    CONTINUE
  100  CONTINUE
@@ -5310,7 +5375,9 @@
       DO 20 IS = 1, ISSTOP
 
          DO 10 IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD (IDDUM-1+MDC, MDC) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
 
             IF ( ANYBIN(ID,IS) ) THEN
 
@@ -5451,7 +5518,9 @@
      &'   IS ID      IMATLA      IMATDA      IMATUA      IMATRA     CAD'
          DO IS = 1, ISSTOP
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-               ID = MOD (IDDUM-1+MDC, MDC) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
                WRITE(PRINTF,333) IS, ID, IMATLA(ID,IS),IMATDA(ID,IS),
      &                          IMATUA(ID,IS),IMATRA(ID,IS),CAD(ID,IS,1)
 333            FORMAT(1X,2I4,4X,4E12.4,E10.2)

@@ -462,7 +462,9 @@
         CINV    = KWAVE(IS,1) / SIGMA
         FACTB = PWIND(2) * PWIND(9) * SIGMA / TWOPI                       34.00
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID     = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           DTHETA = SPCDIR(ID,1) - THETAW                                  30.82
           COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                    40.41
           AC2CEN = AC2(ID,IS,KCGRD(1))
@@ -1498,7 +1500,9 @@
 !
       DO IS = 1, ISSTOP
         DO IDDUM = IDCMIN(IS) , IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           AC2CEN = AC2(ID,IS,KCGRD(1))
           IF ( GROWW(ID,IS) .AND. AC2CEN .GT. ALIMW(ID,IS) )
      &      AC2(ID,IS,KCGRD(1)) = ALIMW(ID,IS)
@@ -1768,7 +1772,9 @@
 !       thus, we are calculating "A/sigma" here, not "A"
         TEMP2  = TEMP1 / SIGMA
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF ( ANYWND(ID) .AND. SIGMA .GE. (0.7 * FPM) ) THEN
             THETA  = SPCDIR(ID,1)                                         30.82
             COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                  40.41
@@ -1828,7 +1834,9 @@
         IF (ITEST.GE. 120.AND.TESTFL) THEN                                 24/MAR
           DO IS = 1, ISSTOP
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-              ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+              ID = IDDUM
+              IF (ID.LT.1) ID = ID + MDC
+              IF (ID.GT.MDC) ID = ID - MDC
               WRITE(PRINTF,100) IS,ID,ANYWND(ID)
  100          FORMAT(' IS ID ANYWND : ', 2I5,1X,L2)
             ENDDO
@@ -2054,7 +2062,9 @@
         CINV  = KWAVE(IS,1) / SIGMA
         TEMP3 = TEMP2 * CINV
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF ( ANYWND(ID) ) THEN
             THETA  = SPCDIR(ID,1)                                         30.82
             COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                  40.41
@@ -2603,7 +2613,9 @@
         CW1    = SIGMA / WAVEN
         ZCN    = ALOG ( GRAV * ZE / CW1**2 )
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF ( ANYWND(ID) )  THEN
             THETA  = SPCDIR(ID,1)                                         30.82
             COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                  40.41
@@ -2872,7 +2884,9 @@
         USTAC2 = USTAC1 * USTAC1
         TEMP3  = ( COF1 * USTAC2 + COF2 * USTAC1 + COF3)
         DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC, MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF ( ANYWND(ID) ) THEN
             THETA  = SPCDIR(ID,1)                                         30.82
             COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW                  40.41

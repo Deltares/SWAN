@@ -3345,7 +3345,7 @@
           CALL SPROXY (CAX1            ,
      &                 CAY1           ,CGO            ,SPCDIR(1,2)    ,   33.08
      &                 SPCDIR(1,3)    ,COMPDA(1,JVX1) ,COMPDA(1,JVY1) ,   33.08
-     &                 SWPDIR
+     &                 SWPDIR, .TRUE.
      &                                                              )     33.08
 !TIMG          CALL SWTSTO(111)                                                40.23
 !
@@ -3368,7 +3368,7 @@
       CALL SPROXY (CAX            ,
      &             CAY            ,CGO            ,SPCDIR(1,2)    ,
      &             SPCDIR(1,3)    ,COMPDA(1,JVX2) ,COMPDA(1,JVY2) ,
-     &             SWPDIR
+     &             SWPDIR, .FALSE.
      &                                                            )
 !TIMG      CALL SWTSTO(111)                                                    40.23
 !
@@ -3681,7 +3681,9 @@
 !TIMG           CALL SWTSTA(120)                                               40.23
            DO IS = 1, MSC
               DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-                 ID = MOD(IDDUM-1+MDC, MDC) + 1
+                 ID = IDDUM
+                 IF (ID.LT.1) ID = ID + MDC
+                 IF (ID.GT.MDC) ID = ID - MDC
                  SP = SWMATR(ID,IS,JMATD)
                  IF ( ABS(SP) .LE. 1.E-20 ) THEN
                     TEMP = SIGN (1.E-20,SP)
@@ -5402,14 +5404,10 @@
 !
 !     *** set the coefficients in the arrays 0 ***
 !
-      DO IS = 1, MSC                                                      17/JAN
-        DO ID = 1, MDC
-          IMATLA(ID,IS) = 0.
-          IMATUA(ID,IS) = 0.
-          IMAT5L(ID,IS) = 0.                                              40.23
-          IMAT6U(ID,IS) = 0.                                              40.23
-        ENDDO
-      ENDDO
+      IMATLA = 0.
+      IMATUA = 0.
+      IMAT5L = 0.
+      IMAT6U = 0.
 !
 !     set leak coefficient at 0
 !
@@ -5458,7 +5456,9 @@
         WRITE(PRINTF,*)
      & '   IS   ID    IMAT5L       IMATDA       IMAT6U    IMATRA    CAS'
         DO IDDUM = IDDLOW, IDDTOP
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF (ISCMIN(ID).GT.0) THEN
             DO IS = ISCMIN(ID), ISCMAX(ID)
               WRITE(PRINTF,2101) IS, ID, IMAT5L(ID,IS),IMATDA(ID,IS),
@@ -5837,7 +5837,8 @@
 !     --- calculate total spectral energy
 !
       FRINTF_X_DDIR = FRINTF * DDIR
-      ETOT_DSIG(:)  = SUM(AC2(:,:,KCGRD(1)),DIM=1) * SIGPOW(:,2) *
+      ACTOT_DSIG(:) = SUM(AC2(:,:,KCGRD(1)),DIM=1)
+      ETOT_DSIG(:)  = ACTOT_DSIG(:) * SIGPOW(:,2) *
      &                FRINTF_X_DDIR
       ETOT          = SUM(ETOT_DSIG)
 !
@@ -5854,6 +5855,7 @@
       IF (ACUPDA .AND. ETOT .GT. EMAX .AND. ISURF .GE. 1                  40.13
      &    .AND. IQCM .EQ. 0) THEN                                         41.91
          AC2(:,:,KCGRD(1)) = MAX(0.,(EMAX/ETOT)*AC2(:,:,KCGRD(1)))
+         ACTOT_DSIG(:) = SUM(AC2(:,:,KCGRD(1)),DIM=1)
 !
          IF (TESTFL.AND.ITEST.GE.80)
      &      WRITE (PRTEST,7) DEP2(KCGRD(1)), EMAX, ETOT
@@ -5875,7 +5877,7 @@
         TANH_K_X_DEP_2(:)   = TANH(MIN(30.,
      &                             KWAVE(:,1)*DEP2(KCGRD(1)))
      &                            )**2
-        ACTOT_DSIG(:)       = SUM(AC2(:,:,KCGRD(1)),DIM=1) *
+        ACTOT_DSIG(:)       = ACTOT_DSIG(:) *
      &                        SIGPOW(:,1) * FRINTF_X_DDIR
         ETOT_SIG_DSIG(:)    = ACTOT_DSIG(:) * SIGPOW(:,2)
         ETOT_SIG2_DSIG(:)   = ACTOT_DSIG(:) * SIGPOW(:,3)
@@ -6239,7 +6241,9 @@
       IF (ALFA.GT.0. .AND. NSTATC.EQ.0) THEN                              40.41
          DO IS = 1, ISSTOP
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-               ID = MOD(IDDUM-1 + MDC, MDC) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
                IMATDA(ID,IS) = IMATDA(ID,IS) + ALFA*SPCSIG(IS)            40.23
                IMATRA(ID,IS) = IMATRA(ID,IS) + ALFA*SPCSIG(IS)*           40.23
      &                                         AC2(ID,IS,KCGRD(1))        40.23
@@ -6455,6 +6459,7 @@
       INTEGER  IS      ,ID      ,J       ,ID_MIN  ,ID_MAX                 40.00
 !
       REAL     SP      ,TEMP                                              40.23
+      LOGICAL  SAME_RANGE
 !
       REAL     AC2(MDC,MSC,MCGRD)           ,
      &         IMATRA(MDC,MSC)              ,
@@ -6471,15 +6476,69 @@
 !
 !     **** 17/JAN   IN MOD (  , ) ;   + MDC WAS ADDED ****
 !
+      ID_MIN = IDCMIN(1)
+      ID_MAX = IDCMAX(1)
+      SAME_RANGE = .NOT.(ITEST.GE.120 .AND. TESTFL)
+      DO IS = 2, MSC
+        IF (IDCMIN(IS).NE.ID_MIN .OR. IDCMAX(IS).NE.ID_MAX)
+     &      SAME_RANGE = .FALSE.
+      ENDDO
+!
+      IF (SAME_RANGE) THEN
+        ID = MOD(ID_MIN-1+MDC,MDC) + 1
+        DO IDDUM = ID_MIN+1, ID_MAX
+          IDM1 = ID
+          ID = ID + 1
+          IF (ID.GT.MDC) ID = 1
+          DO IS = 1, MSC
+            SP = IMATDA(IDM1,IS)
+            IF (ABS(SP).LE.1.E-20) THEN
+              TEMP = IMATLA(ID,IS) / SIGN(1.E-20,SP)
+            ELSE
+              TEMP = IMATLA(ID,IS) / SP
+            ENDIF
+            IMATDA(ID,IS) = IMATDA(ID,IS) - TEMP * IMATUA(IDM1,IS)
+            IMATRA(ID,IS) = IMATRA(ID,IS) - TEMP * IMATRA(IDM1,IS)
+          ENDDO
+        ENDDO
+        ID = MOD(ID_MAX-1+MDC,MDC) + 1
+        DO IS = 1, MSC
+          SP = IMATDA(ID,IS)
+          IF (ABS(SP).LE.1.E-20) THEN
+            TEMP = SIGN(1.E-20,SP)
+          ELSE
+            TEMP = SP
+          ENDIF
+          AC2(ID,IS,KCGRD(1)) = IMATRA(ID,IS) / TEMP
+        ENDDO
+        DO J = 1, ID_MAX-ID_MIN
+          IDP1 = ID
+          ID = ID - 1
+          IF (ID.LT.1) ID = MDC
+          DO IS = 1, MSC
+            SP = IMATDA(ID,IS)
+            IF (ABS(SP).LE.1.E-20) THEN
+              TEMP = SIGN(1.E-20,SP)
+            ELSE
+              TEMP = SP
+            ENDIF
+            AC2(ID,IS,KCGRD(1)) = (IMATRA(ID,IS) -
+     &                            IMATUA(ID,IS) *
+     &                            AC2(IDP1,IS,KCGRD(1))) / TEMP
+          ENDDO
+        ENDDO
+      ELSE
       DO 180 IS = 1, MSC
         ID_MIN = IDCMIN(IS)                                               3/MAR
         ID_MAX = IDCMAX(IS)                                               3/MAR
 !
 !       *** elimination of the lower diagonal of the first matrix ***
 !
+        ID = MOD(ID_MIN-1+MDC, MDC) + 1
         DO 100 IDDUM = (ID_MIN+1), ID_MAX                                 20.43
-          ID   = MOD(IDDUM-1+MDC, MDC) + 1                                17/JAN
-          IDM1 = MOD(IDDUM-2+MDC, MDC) + 1                                17/JAN
+          IDM1 = ID
+          ID = ID + 1
+          IF (ID.GT.MDC) ID = 1
           SP   = IMATDA(IDM1,IS)                                          20.43
           IF ( ABS(SP) .LE. 1.E-20 ) THEN
             TEMP = IMATLA(ID,IS) / SIGN( 1.E-20 , SP)
@@ -6507,8 +6566,9 @@
         AC2(ID,IS,KCGRD(1)) = IMATRA(ID,IS) / TEMP
 !
         DO 150 J = 1, (ID_MAX-ID_MIN)
-          ID   = MOD(ID_MAX-J-1+MDC, MDC) +1                              17/JAN
-          IDP1 = MOD(ID_MAX-J+MDC, MDC) +1                                17/JAN
+          IDP1 = ID
+          ID = ID - 1
+          IF (ID.LT.1) ID = MDC
           SP = IMATDA(ID,IS)
           IF ( ABS(SP) .LE. 1.E-20 ) THEN
             TEMP = SIGN (1.E-20 , SP)
@@ -6531,6 +6591,7 @@
         END IF
 !
  180  CONTINUE
+      ENDIF
 !
 !     *** set all the coefficients in the arrays 0 ***
 !
@@ -6732,7 +6793,9 @@
 !
       DO IS = 1, ISSTOP
         DO IDDUM = IDDLOW, IDDTOP
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF ( ANYBLK(ID,IS) ) THEN
             IMATLA(ID,IS) = 0.
             IMATDA(ID,IS) = 1.
@@ -7353,18 +7416,17 @@
 !
 !     *** set all dissipation coeff at 0 ***
 !
-      DISSC0(1:MDC,1:MSC,1:MDISP) = 0.                                    40.67
-      DISSC1(1:MDC,1:MSC,1:MDISP) = 0.                                    40.67
+      IF (LADDS) THEN
+        DISSC0(1:MDC,1:MSC,1:MDISP) = 0.                                  40.67
+        DISSC1(1:MDC,1:MSC,1:MDISP) = 0.                                  40.67
+        REDC0(1:MDC,1:MSC,1:MREDS) = 0.                                   40.85
+        REDC1(1:MDC,1:MSC,1:MREDS) = 0.                                   40.85
+      ENDIF
 !
 !     *** set all generation coeff at 0 ***
 !
       GENC0(1:MDC,1:MSC,1:MGENR) = 0.                                     40.85
       GENC1(1:MDC,1:MSC,1:MGENR) = 0.                                     40.85
-!
-!     *** set all redistribution coeff at 0 ***
-!
-      REDC0(1:MDC,1:MSC,1:MREDS) = 0.                                     40.85
-      REDC1(1:MDC,1:MSC,1:MREDS) = 0.                                     40.85
 !
 !     *** set local ice concentration ***                                 41.75
 !     (see Remarks)                                                       41.75
@@ -8358,7 +8420,9 @@
         FACTOR = 0.
         NEGVAL = .FALSE.
         DO 160 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           ATOT = ATOT + AC2(ID,IS,KCGRD(1))
           IF ( AC2(ID,IS,KCGRD(1)) .LT. 0. ) THEN
             NRSCAL(KCGRD(1)) = NRSCAL(KCGRD(1)) + 1
@@ -8374,7 +8438,9 @@
 !         *** rescale ***
 !
           DO 170 IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             IF ( AC2(ID,IS,KCGRD(1)) .LT. 0.) THEN
               AC2(ID,IS,KCGRD(1)) = 0.
             END IF
@@ -8971,7 +9037,9 @@
      &          '         IMATUA         IMATRA         IMAT5L'//
      &          '         IMAT6U            AC2'
          DO IDDUM = IDDLOW, IDDTOP
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             DO IS = 1, ISSTOP
                WRITE(PRTEST,300) IS, ID,
      &                           IMATLA(ID,IS), IMATDA(ID,IS),
@@ -8984,7 +9052,9 @@
          WRITE(PRTEST,*)
          WRITE(PRTEST,*)'IS ID      LPER          UPER '
          DO IDDUM = IDDLOW, IDDTOP
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             IF ( ID.EQ.1 .OR. ID.EQ.MDC ) THEN
                DO IS = 1, ISSTOP
                   WRITE(PRTEST,350) IS, ID, LOPERI(IS), UPPERI(IS)

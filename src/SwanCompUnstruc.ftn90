@@ -508,6 +508,10 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     allocate( genc1(MDC,MSC,MGENR))
     allocate( redc0(MDC,MSC,MREDS))
     allocate( redc1(MDC,MSC,MREDS))
+    disc0 = 0.
+    disc1 = 0.
+    redc0 = 0.
+    redc1 = 0.
     allocate( trac0(MDC,MSC,MTRNP))
     allocate( trac1(MDC,MSC,MTRNP))
     allocate(leakcf(MDC,MSC      ))

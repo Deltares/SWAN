@@ -39,6 +39,7 @@ dfb66071bba81b9c99f0469e9d838db7629885f7 | 2026-07-25 | Apply the action limiter
 4457162ea724ff9945604eb5e8aa6727aa82b9fd | 2026-07-25 | Clear only the extended rows of the DIA work arrays in SWSNL1
 55c3af352ad170ce8d9ba07fb7a84942c01f5110 | 2026-11-13 | Let results below the smallest normal number become zero
 73fa363e9371f0a784e13736a65c28846fc74cbc | 2026-11-13 | Take work out of the sweep that nothing used or that could be done cheaper
+
 8e293ac093492160edf93019740207de5875f7fc | 2026-11-13 | Copy only the edge points when MPI subdomains exchange the action density
 c0531c98eee9cb9945358e1f59a44af91b924419 | 2026-11-15 | Take work out of the routes that the Voordelta run does not take
 dc27d929185f5f28b87514f626cb51c1cffb6b44 | 2026-11-17 | Do less work in each sweep, with the same output

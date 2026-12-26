@@ -520,7 +520,9 @@
             FACB = CFBOT(IS) * (SPCSIG(IS) / SINH(KD)) **2                41.04 40.57 30.72
 !
             DO 690 IDDUM = IDCMIN(IS) , IDCMAX(IS)
-              ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+              ID = IDDUM
+              IF (ID.LT.1) ID = ID + MDC
+              IF (ID.GT.MDC) ID = ID - MDC
 !
               SBOTEO = FACB                                               40.57
               IF (IBOT.EQ.2 .AND. ICUR.EQ.1 .AND. PBOT(1).GT.0.) THEN
@@ -1020,7 +1022,9 @@
 
       DO IS = 1, ISSTOP
          DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
 
 !           *** store the results in the array IMATDA ***
 !           *** if testfl store results in array for isoline plot ***
@@ -1163,7 +1167,9 @@
      &              SIGPOW(IS,2) / GRAV *
      &              (TANH(MIN(30.,XKD)) - XKD/((COSH(MIN(30.,XKD)))**2))
             DO IDDUM = IDCMIN(IS) , IDCMAX(IS)
-               ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
 
 !              *** store the results in the array IMATDA             ***
 !              *** if testfl store results in array for isoline plot ***
@@ -1331,7 +1337,9 @@
             SMUDWD = 2. * DMW(IS,1) * CGMUD(IS,1)
 
             DO IDDUM = IDCMIN(IS) , IDCMAX(IS)
-               ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
 
 !              *** store the results in the array IMATDA             ***
 !              *** if testfl store results in array for isoline plot ***
@@ -1565,7 +1573,9 @@
             SICEWD = 2. * KI(IS) * CG(IS,1) * AICELOC
 
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-               ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
 
 !     *** store the results in the array IMATDA             ***
 !     *** if testfl store results in array for isoline plot ***
@@ -2223,7 +2233,9 @@
         SURFA0 = TEMP1*FRFAC(IS)                                          41.06
         SURFA1 = TEMP2*FRFAC(IS)                                          41.06
         DO 100 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IMATDA(ID,IS) = IMATDA(ID,IS) + REAL(SURFA1)                    30.82
           DIS0 = SURFA0 * DBLE(AC2(ID,IS,KCGRD(1)))                       30.82
           IMATRA(ID,IS) = IMATRA(ID,IS) + REAL(DIS0)                      30.82
@@ -2681,7 +2693,9 @@
 !        Only fill the values for the current sweep
 !
          DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             IMATDA(ID,IS)   = IMATDA(ID,IS)   + WCAP(IS)
             DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCAP(IS)                  40.67 40.12
             IF (TESTFL) PLWCAP(ID,IS,IPTST) = -1.*(WCAP(IS)-WCIMPL(IS))
@@ -2697,7 +2711,9 @@
 !       Only fill the values for the current sweep
 !
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             IMATRA(ID,IS)   = IMATRA(ID,IS) +
      &                        WCIMPL(IS) * AC2(ID,IS,KCGRD(1))
             DISSC0(ID,IS,1) = DISSC0(ID,IS,1) +                           40.67 40.12
@@ -2715,7 +2731,9 @@
 !           Only fill the values for the current sweep
 !
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-               ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
                IMATDA(ID,IS)   = IMATDA(ID,IS)   + WCCUR(ID,IS)
                DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCCUR(ID,IS)
                IF (TESTFL) PLWCAP(ID,IS,IPTST) = PLWCAP(ID,IS,IPTST) -
@@ -2932,7 +2950,9 @@
 !         Only fill the values for the current sweep
 !
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-            ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
             IMATDA(ID,IS)   = IMATDA(ID,IS)   + WCAP(IS)
             DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCAP(IS)
             IF (TESTFL) PLWCAP(ID,IS,IPTST) = -1.*(WCAP(IS))

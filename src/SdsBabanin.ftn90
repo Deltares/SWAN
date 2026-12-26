@@ -1685,7 +1685,9 @@ subroutine filsin ( memsin, idcmin, idcmax, imatra, anywnd, plwnds, isstop, genc
     factor_on_Sin = (1.-aiceloc*(1.-icewind))
     do is = 1, isstop
        do iddum = idcmin(is), idcmax(is)
-          id = mod ( iddum - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           if ( anywnd(id).or.ZIEGER ) then
              memsins = memsin(id,is,KCGRD(1))
              if ( aiceloc > 0. ) then
@@ -1704,7 +1706,9 @@ subroutine filsin ( memsin, idcmin, idcmax, imatra, anywnd, plwnds, isstop, genc
        if ( ITEST > 100 ) then
           do is = 1, isstop
              do iddum = idcmin(is), idcmax(is)
-                id = mod ( iddum - 1 + MDC , MDC ) + 1
+                ID = IDDUM
+                IF (ID.LT.1) ID = ID + MDC
+                IF (ID.GT.MDC) ID = ID - MDC
                 memsins = memsin(id,is,KCGRD(1))
                 if ( aiceloc > 0. ) then
                    factor_on_Sin = (1.-aiceloc*(1.-icewind))
@@ -1894,7 +1898,9 @@ end subroutine filsin
     DO IS=1, ISSTOP
        !         Only fill the values for the current sweep
        DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IMATDA(ID,IS)   = IMATDA(ID,IS)   + SWDIS(IS)
           DISSC1(ID,IS,4) = DISSC1(ID,IS,4) + SWDIS(IS)
           IF (TESTFL) PLSWEL(ID,IS,IPTST) = -1.*(SWDIS(IS))
@@ -2031,7 +2037,9 @@ end subroutine filsin
     IF(RE > RE_CRIT)THEN
        DO IS=1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-             ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+             ID = IDDUM
+             IF (ID.LT.1) ID = ID + MDC
+             IF (ID.GT.MDC) ID = ID - MDC
              COSDIF = SPCDIR(ID,2)*CTW + SPCDIR(ID,3)*STW
              FESWELL = s1*(feGM + (abs(s3) + s2*COSDIF)*UFRIC/USIGTOP)
              ! note that "-1" omitted since LHS
@@ -2042,7 +2050,9 @@ end subroutine filsin
     ELSE
        DO IS=1, ISSTOP
           DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-             ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+             ID = IDDUM
+             IF (ID.LT.1) ID = ID + MDC
+             IF (ID.GT.MDC) ID = ID - MDC
              SWDIS(ID,IS) = RHOAW * CDSV * 2.0 * KWAVE(IS,1)  &
                             * SQRT(2.0 * NU_AIR * SPCSIG(IS))
           END DO
@@ -2052,7 +2062,9 @@ end subroutine filsin
     DO IS=1, ISSTOP
        !         Only fill the values for the current sweep
        DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IMATDA(ID,IS)   = IMATDA(ID,IS)   + SWDIS(ID,IS)
           DISSC1(ID,IS,4) = DISSC1(ID,IS,4) + SWDIS(ID,IS)
           IF (TESTFL) PLSWEL(ID,IS,IPTST) = -1.*(SWDIS(ID,IS))
@@ -2206,7 +2218,9 @@ end subroutine filsin
     DO IS=1, ISSTOP
        !         Only fill the values for the current sweep
        DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD(IDDUM - 1 + MDC, MDC) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IMATDA(ID,IS)   = IMATDA(ID,IS)   + SWDIS(IS)
           DISSC1(ID,IS,4) = DISSC1(ID,IS,4) + SWDIS(IS)
           IF (TESTFL) PLSWEL(ID,IS,IPTST) = -1.*(SWDIS(IS))

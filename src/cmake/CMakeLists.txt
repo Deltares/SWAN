@@ -446,6 +446,23 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME swan_dia_workspace COMMAND swan_dia_workspace_test)
 
+    add_executable(swan_sweep_optimizations_test ../tests/test_sweep_optimizations.f90)
+    target_include_directories(swan_sweep_optimizations_test PRIVATE
+        ${SWANMOD_MODULE_DIRECTORY}
+        ${SWANMOD_MODULE_DIRECTORY}/$<CONFIG>)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(swan_sweep_optimizations_test PRIVATE
+            "$<LINK_GROUP:RESCAN,${SWANLIB},swanmod,swanmod_xnl,swanmod_io,swanmod_core,swanmod_base>"
+            netCDF::netcdff)
+    else()
+        target_link_libraries(swan_sweep_optimizations_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+    endif()
+    if(WIN32 AND USE_MPI)
+        target_link_directories(swan_sweep_optimizations_test PRIVATE "${mpi_library_path}")
+        target_link_libraries(swan_sweep_optimizations_test PRIVATE "${mpi_fortran_library}")
+    endif()
+    add_test(NAME swan_sweep_optimizations COMMAND swan_sweep_optimizations_test)
+
     if(NOT USE_MPI)
         add_executable(swan_abrupt_underflow_test ../tests/test_abrupt_underflow.f90)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

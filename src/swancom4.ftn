@@ -1601,8 +1601,10 @@
 !
       DO I = 1, ISSTOP
         SIGPI = SPCSIG(I) * JACOBI                                        30.72
+        ID = MOD ( IDCMIN(I) - 2 + MDC , MDC ) + 1
         DO J = IDCMIN(I), IDCMAX(I)
-          ID = MOD ( J - 1 + MDC , MDC ) + 1
+          ID = ID + 1
+          IF (ID.GT.MDC) ID = 1
           IF(TESTFL) PLNL4S(ID,I,IPTST) =  SFNL(I,ID) / SIGPI             40.00
           IF (SFNL(I,ID).GT.0.) THEN                                      40.23
              IMATRA(ID,I) = IMATRA(ID,I) + SFNL(I,ID) / SIGPI
@@ -2836,7 +2838,9 @@
 !
       DO 990 IS=1, ISSTOP
         DO 980 IDDUM = IDCMIN(IS), IDCMAX(IS)
-          ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+          ID = IDDUM
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           IF(TESTFL) PLNL4S(ID,IS,IPTST) = MEMNL4(ID,IS,KCGRD(1))         40.00
           IF (MEMNL4(ID,IS,KCGRD(1)).GT.0.) THEN                          40.23
              IMATRA(ID,IS) = IMATRA(ID,IS) + MEMNL4(ID,IS,KCGRD(1))
@@ -2856,7 +2860,9 @@
         IF ( ITEST .GE. 100 ) THEN
           DO IS=1, ISSTOP
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-              ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+              ID = IDDUM
+              IF (ID.LT.1) ID = ID + MDC
+              IF (ID.GT.MDC) ID = ID - MDC
               WRITE(PRINTF,6001) IS,ID,MEMNL4(ID,IS,KCGRD(1))             30.21
  6001         FORMAT(' FILNL3: IS ID MEMNL()          :',2I6,E12.4)
             ENDDO
@@ -4143,7 +4149,9 @@
             SIGPI = SPCSIG(IS) * 2. * PI
             IF (ITRIAD.NE.11) CG = CGO(IS,1)
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-               ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
 !
 !              --- self interaction
                STRI = SA(ID,IS) - 2.*(WISP (2) * SA(ID,IS+ISP1(2)) +
@@ -4386,7 +4394,9 @@
         BETA = PTRIAD(1) / FT2 * SINBPH * KM**(2.-P)
 !
         DO IDDUM = IDDLOW, IDDTOP
-           ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+           ID = IDDUM
+           IF (ID.LT.1) ID = ID + MDC
+           IF (ID.GT.MDC) ID = ID - MDC
 !
 !          --- compute E(sigma) for each direction
 !
@@ -4450,7 +4460,9 @@
         DO IS = 1, ISSTOP
            CG = CGO(IS,1)
            DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-              ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+              ID = IDDUM
+              IF (ID.LT.1) ID = ID + MDC
+              IF (ID.GT.MDC) ID = ID - MDC
 !
               STRI = BETA * CG * ( SAP(ID,IS) - SAN(ID,IS) )
               IF(TESTFL) PLTRI(ID,IS,IPTST) = STRI
@@ -4855,7 +4867,9 @@
         DO IS = 1, ISSTOP
            CG = CGO(IS,1)
            DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-              ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+              ID = IDDUM
+              IF (ID.LT.1) ID = ID + MDC
+              IF (ID.GT.MDC) ID = ID - MDC
 !
               STRI = BETA * CG * ( SAP(ID,IS) - SAN(ID,IS) )
               IF(TESTFL) PLTRI(ID,IS,IPTST) = STRI
@@ -5352,7 +5366,9 @@
          DO IS = 1, ISSTOP
             SIGPI = SPCSIG(IS) * 2. * PI
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
-               ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
+               ID = IDDUM
+               IF (ID.LT.1) ID = ID + MDC
+               IF (ID.GT.MDC) ID = ID - MDC
 !
                STRI = 2.*CSUM(ID,IS) - 4.*CDIF(ID,IS)
 !
