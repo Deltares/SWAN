@@ -2,3 +2,4 @@
 build*/**
 install*/**
 artifacts
+tmp/bigwave2

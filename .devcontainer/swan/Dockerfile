@@ -14,14 +14,50 @@ SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 # Install some tools from the almalinux package manager
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked,id=dnf-install-${CACHE_SUFFIX} <<"EOF"
 
-PACKAGES=(sudo dos2unix tree strace)
+PACKAGES=(sudo dos2unix tree strace slirp4netns libcap-devel iptables iproute)
 [[ "${ENABLE_JAVA}" == "0" ]] || PACKAGES+=(java-17-openjdk java-17-openjdk-devel maven)
 dnf install -y "${PACKAGES[@]}"
+dnf upgrade -y util-linux
 
 if [[ "${ENABLE_JAVA}" != "0" ]]; then
     update-alternatives --set java java-17-openjdk.x86_64
     echo 'JAVA_HOME=/usr/lib/jvm/java-17-openjdk' >> /etc/bashrc
 fi
+EOF
+
+RUN <<"EOF"
+mkdir /tmp/swan-sandbox-build
+cd /tmp/swan-sandbox-build
+curl -fL -o bubblewrap-0.5.0.tar.xz \
+    https://github.com/containers/bubblewrap/releases/download/0.5.0/bubblewrap-0.5.0.tar.xz
+tar -xf bubblewrap-0.5.0.tar.xz
+cd bubblewrap-0.5.0
+./configure \
+    --prefix=/usr/local \
+    --disable-man \
+    --with-priv-mode=none \
+    --with-bash-completion-dir=no \
+    --with-zsh-completion-dir=no
+make -j2
+make install
+
+cd /tmp/swan-sandbox-build
+curl -fL -o util-linux-2.39.4.tar.xz \
+    https://www.kernel.org/pub/linux/utils/util-linux/v2.39/util-linux-2.39.4.tar.xz
+tar -xf util-linux-2.39.4.tar.xz
+cd util-linux-2.39.4
+./configure \
+    --prefix=/usr/local \
+    --disable-all-programs \
+    --enable-unshare \
+    --enable-nsenter \
+    --disable-nls
+make -j2 unshare
+make -j2 nsenter
+make install
+
+cd /
+rm -rf /tmp/swan-sandbox-build
 EOF
 
 # Create non-root user and grant it sudo privileges:

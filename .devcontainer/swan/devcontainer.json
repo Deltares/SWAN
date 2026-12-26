@@ -2,7 +2,7 @@
     "build": {
         "dockerfile": "Dockerfile",
         "args": {
-            "THIRD_PARTY_LIBS_TAG": "oneapi-2024-ifx-release"
+            "THIRD_PARTY_LIBS_TAG": "oneapi-2026-ifx-release"
         }
     },
     "mounts": [
@@ -35,6 +35,12 @@
             "type": "bind",
             "source": "/mnt/c/checkouts/svn/swan_testbed",
             "target": "/workspaces/swan_testbed",
+        },
+        // Bind mount wph swan
+        {
+            "type": "bind",
+            "source": "/home/miti/third/wph/swan",
+            "target": "/workspaces/wph_swan",
         },
     ],
     "runArgs": ["--ulimit", "stack=-1:-1"],

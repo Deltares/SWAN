@@ -1,0 +1,128 @@
+SWAN performance-related commits
+================================
+
+Scope and method
+----------------
+Reviewed the history reachable from /workspaces/wph_swan main at
+0007b1f0b246d3f22951658fa0014684e6e3aaad, including all 233 commit
+subjects by Wilbert Huibregtse, relevant commit messages, fork history and
+bug-fix documentation, and selected patches. The target /workspaces/SWAN
+was initially at b78171f20434314c693dbae1a0ff8f165886163c; during this
+review it advanced to bd7e86ade08fd5eacf96c6f8aa22c99db90f2292, a scripts
+and CMake-presets commit. Neither working tree was modified by this review.
+
+The repositories have no common Git ancestor. The fork identifies its
+starting point as TU Delft SWAN 41.51, commit
+43e9bbba393f2cf9eaff78bc92eaed118a3a5c8e in the fork. Therefore this is
+an inventory of fork commits, NOT proof that each improvement is absent
+from the target or can be cherry-picked. The fork underwent substantial
+source conversion and restructuring. Many commits depend on earlier fork
+changes, including bug fixes; extracting an optimization may require
+porting individual changes and verifying their prerequisites.
+
+"Performance-focused" below means the stated purpose is reducing run time
+or resource use, rather than fixing a known bug or introducing unrelated
+features. It does NOT mean bit-identical output, a speedup on every deck,
+or a fully audited proof of no correctness changes. Large commits contain
+multiple transformations. Commit messages and the fork's own tests and
+timings are evidence, not independent validation; no benchmarks or
+regression tests were run for this inventory.
+
+Performance-focused implementation commits, oldest first
+--------------------------------------------------------
+Format: full commit ID | author date | commit subject
+All entries in this section were authored by Wilbert Huibregtse.
+
+dfb66071bba81b9c99f0469e9d838db7629885f7 | 2026-07-25 | Apply the action limiter in one pass per frequency
+6f975604bce5f2e2fe5f7d1cbc2332216d9c0330 | 2026-07-25 | Clear only the extended rows of the DIA work arrays in SWSNL3
+24d7a5c7e61076cc6fc03a4f28dcab46aced3299 | 2026-07-25 | Compute the explicit DIA in SWSNL2 in fewer passes
+4457162ea724ff9945604eb5e8aa6727aa82b9fd | 2026-07-25 | Clear only the extended rows of the DIA work arrays in SWSNL1
+55c3af352ad170ce8d9ba07fb7a84942c01f5110 | 2026-11-13 | Let results below the smallest normal number become zero
+73fa363e9371f0a784e13736a65c28846fc74cbc | 2026-11-13 | Take work out of the sweep that nothing used or that could be done cheaper
+8e293ac093492160edf93019740207de5875f7fc | 2026-11-13 | Copy only the edge points when MPI subdomains exchange the action density
+c0531c98eee9cb9945358e1f59a44af91b924419 | 2026-11-15 | Take work out of the routes that the Voordelta run does not take
+dc27d929185f5f28b87514f626cb51c1cffb6b44 | 2026-11-17 | Do less work in each sweep, with the same output
+510d38a1509dd7ad19421916cf262227f0438467 | 2026-11-17 | Clear only the part of the budget that is read
+4ffe8af6dd447e9b436c2c99ba22b9a911c34a95 | 2026-11-17 | Do the DCTA triads with less work, with the same output
+0ec1db13f06409b552f30955b1de7fdeb0626392 | 2026-11-18 | Use the rotation of the full circle in the non-collinear DCTA
+eac013130a8687ef5a8b0f9d65fee3675806194c | 2026-11-21 | Take work out of each visit to a grid point: structured, unstructured and ST6
+beeafae242c1578ca060a1b2093b34d6a578d575 | 2026-11-22 | Speed up the sweep: no dry points, fused point kernels, a tiled OpenMP wavefront
+d1325b307126c8e07be8661cee302186a8b96950 | 2026-11-22 | Vectorise the spectral velocities on unstructured grids
+66b794dff4c7f333036cb3548e396b5293b6d520 | 2026-11-22 | Compute in the sweep only what the run reads
+61d1d8b999f6a845ffe1a3c1f3af751d72e0898b | 2026-11-22 | Build with LTO by default, and offer profile-guided and fixed-target builds
+3d9e2e87873451658cf9c9539b7b016bd44e6dd0 | 2026-11-22 | Ask Linux for large pages for the spectra
+c6a914f50bc2702e65d97c25043f105a85f40b0c | 2026-11-23 | Stop asking the heap for memory at every grid point, and let the DIA and the LTA use SIMD
+22fedc8774da9626a19143d9608b30d7d1b08767 | 2026-11-23 | Speed up nonstationary runs: dispersion cache, SWSIP and SIMD propagation
+8586b3bb7fbc03aecadab5728c280f25f97087af | 2026-11-24 | Parallelise and speed up SWAN output calculation and spectral partitioning
+52270ec0deff854e1bfec5566e63674f854bc8ef | 2026-11-24 | Speed up spherical grids, secondary physics, MPI/hybrid scaling and calm nonstationary points
+8ca311fd222d0c78fa1ec0173d8c5eec94309ff7 | 2026-11-24 | Speed up the spectral sums in SINTGRL and the S&L stencil in SANDL
+70e397aef52a9bd118744977cdf9954511d63447 | 2026-11-24 | Speed up runs with a current: one packed block in SWSIP, SPROSD and STRSSI vectorised
+22bc76d8a49bb6cdb9016fe10dc81892b4094ae0 | 2026-11-25 | Speed up nonstationary S&L runs with a changing depth, obstacles and currents
+5e6a049309f97a1fba3e9b571a982ceb965dcb78 | 2026-11-27 | Make one iteration cheaper for BSBT and S&L runs
+c04cb8de2e9f51f9753784fa4121ac9c9d940d65 | 2026-11-30 | Speed up stationary sweep kernels on the so-rp route
+f83ab3a3e685b77fb58d51b05c48fbf0cc3b5900 | 2026-11-30 | Cache stationary sweep geometry and refraction gradients across iterations
+1d6976d20b8956e6f2e051c6e30fe6b260c6ea1a | 2026-12-01 | Speed up Westhuysen, Janssen and swell-drag source kernels
+d1db809488d460ac10992d4ab374797ec5cf6b75 | 2026-12-01 | Speed up GEN3 ST6 source terms and eliminate per-point heap allocations
+ea1111fb48f58a5630f45e7aaaab2d7076082e1d | 2026-12-01 | Speed up unstructured sweeps, OpenMP scaling and MPI halo exchanges
+36d71f7dc073e383e07251bb28a584b561153c36 | 2026-12-01 | Speed up nonstationary sweeps, S&L advection and frequency-shift solvers
+6cfde02b6e536c8cbf0178eb90b828175e765f79 | 2026-12-01 | Speed up coastal wave-induced set-up runs (SETUPP, SETUP2D and caches)
+5dfae33f3e0d30d8ce58c5968f8a7b91da740cf2 | 2026-12-02 | Extend sweep cache and fast propagation paths to runs with a current
+b065687c3f964a2947d02713d7595067c9df0b47 | 2026-12-02 | Cut OpenMP barriers and memory traffic in wave-induced set-up
+81fb3e17905a5a78f064b40a95eb33616fa287de | 2026-12-02 | Speed up spectral partitioning, output integrals, and block formatting
+bcdae29ee5e5906b29f371ec38150ed5a88f2dca | 2026-12-02 | Speed up SPB/FTIM triads and SWSNL3/SWSNL4/FILNL3 quadruplets
+4e8a57e1e8295e905217d08d2588850deb3dad81 | 2026-12-02 | Parallelise DIFPAR and extend cached propagation to diffraction
+0aecdcaee96bd27457b7a11f807c5e3431903fb6 | 2026-12-02 | Speed up Van der Westhuysen whitecapping, swell drag and wind input
+7a8c1718ddb8e2be77c0ed8b2d0fa259a90a7f8c | 2026-12-03 | Fill the bin mask of the fast path only where the range of the sweep changes
+603edc497a1dbc57a6b5cd8c4c56ec8023e69f04 | 2026-12-03 | Compare the ranges of the bin mask a vector at a time
+935a6a37900451dd1b1541b2a8857a2718318f6c | 2026-12-03 | Give RDFSIN its size again and skip the call for an unchanged bin mask
+ae8b3ff323428ce5d39016e0e49dfe1a20673f7d | 2026-12-03 | Copy the DIA work spectrum in groups of neighbouring directions
+e2a965a1b3b0f518d8f7277558932c307ff23810 | 2026-12-03 | Use tiles of 4 by 4 points in the OpenMP wavefront of the sweep
+d76e71fc9e559aaadabd12e0d7d5e695e3921274 | 2026-12-03 | Prefetch next sweep point, skip RESCALE when non-negative, and drop per-bin MOD
+d3b7e8f8788324a15e706b0970a0bf40789b8305 | 2026-12-04 | Speed up RESCALE, SWSNL2 and SORDUP without changing output
+130b4ba7f892d572d5511452753e6c6307f86eac | 2026-12-04 | Speed up SANDL, STRSSI and SWSIP_SAME_RANGE for nonstationary and current runs
+f20dc2a4556e7ff91d31b06bc9159b0a7be2f80d | 2026-12-04 | Fuse AC2OLD copy into SINTGRL and hoist segment loops in SOLPRE_ALFA_COPY and PHILIM
+643c81f3be04abb6594fe8dc3a915b24c5b6725e | 2026-12-04 | Vectorise WNDPAR and SWLTA and hoist segment loops in SBOT, SWCAP and SWIND3
+71a921ab18cb31ae1252506c705d6d2a85a59f5c | 2026-12-04 | Copy AC1 from AC2 with chunked memcpy in SNEXTI and add CPUID AVX2 probe
+df759bf5480958f07a1b9e60dd69b1024da030d2 | 2026-12-04 | Add portable runtime-dispatched 256-bit AVX2 kernels for SWSNL2 and SWSIP_SAME_RANGE
+b02fe0ed559f3f01ca2bb9177c9cf1031a58994a | 2026-12-04 | Speed up wave set-up, current advection/solver, XNL and QCM routes
+4fcb70870b5583bc6ec3c0d787a943292038f085 | 2026-12-09 | Speed up SPB/FTIM triads and SWSNL3/FILNL3 quadruplets
+1daad6e04a67add6408c8b3d17ef90da445513b2 | 2026-12-10 | Speed up curvilinear, DYNDEP and unstructured routes with AVX2 kernels and stack buffers
+159805cf6af482c00928e774328301581a990653 | 2026-12-11 | Speed up nonstationary, ST6, triad and hot sweep paths with AVX2 kernels and smaller stack frames
+
+Important numerical and portability qualifications
+--------------------------------------------------
+- 55c3af3 intentionally flushes subnormal results to zero. The commit
+  reports output differences, including propagation into unsettled runs.
+- 0ec1db1 changes the full-circle non-collinear DCTA calculation and its
+  rounding; it also clamps an arcsine argument.
+- 5e6a049 includes single-precision time terms and changed sum order. Its
+  author reports output changes beyond simple last-bit rounding.
+- beeafae and several later bundles can also change output; later summation
+  orders, solver paths and compiler options can affect unsettled iterations.
+  In particular, 4fcb708 reports non-byte-identical triad results.
+- 61d1d8b changes build defaults and offers optional PGO and architecture
+  targeting; fixed-target builds may not run on older processors.
+- Measured gains and even their sign depend on deck, compiler, hardware and
+  thread count. Several later commits refine or supersede earlier ones.
+
+Performance-related changes not classified as pure implementation commits
+------------------------------------------------------------------------
+d3c9260715800286890702603305fcddd7ed5e45 | 2026-11-22 | Optional NUMERIC ANDERSON acceleration; changes the stationary iteration when enabled.
+ceb9d7aa01335c07757a6bb6caec186ac2d6b16c | 2026-11-22 | Optional NUMERIC COARSE initialization; changes the initial solution when enabled and can affect convergence.
+d596a10f5d5c5f279d3dc4b9f223ef86f090adc2 | 2026-11-22 | FREEZE skips settled points by default; changes the iterative method and reported results.
+0f9877e289da79465de365867f4081b129fb39b5 | 2026-07-25 | Mixed structural rewrite, CMake conversion, fixes and optimizations. Contains stationary propagation caching, unstructured search and boundary caches, faster sorting and precomputed MDIA coefficients; fork documentation also attributes BF-04, BF-73, BF-74 and BF-77 to this change.
+365afb3be3815b23ecf65cd1f106875d628a6976 | 2026-11-14 | Thread-state refactoring motivated by a Windows OpenMP compiler correctness problem; not a pure speed change.
+ca581998254ffb4cd7f4bf0728d7f20d867a7e4b | 2026-12-04 | Refactors SSE2/AVX2 kernel bodies into shared source and adds a frequency-size guard; supporting maintenance, not a separately established speedup.
+5809f3d7577198f7727927814aabeee2bc40acaf | 2026-07-18 | Replaces FFTPACK with FFTW, introducing an external dependency and possible rounding differences; the commit does not establish a performance improvement.
+
+Benchmarking and profiling infrastructure, not runtime optimizations
+-------------------------------------------------------------------
+e84a5a8b7816878b25cb5128e5798952037cbba2 | 2026-09-11 | Add benchmarks and tools to time runs and compare results
+335a764c96212547edfafac5ecf14895c8287145 | 2026-12-01 | Add a speed suite with one deck per route that the speed work changed
+f6d128445fd8e77ed6b95980539688422fc26bf2 | 2026-12-03 | Add Windows VTune profiling scripts and build_commit helper
+179fb1dcc11a020a738b6f1e9021cc02b7bc73eb | 2026-12-10 | Document LLVM 22 / MSYS2 tools and add curvilinear speed decks
+
+Other timing-only and documentation commits are excluded. For detailed
+measurements, known differences and history caveats, consult the fork's
+doc/history.md, doc/speed-notes.md, benchmarks/speed-vs-upstream.md,
+doc/bug-fixes-vs-tu-delft-41.51.md and the individual commit messages.

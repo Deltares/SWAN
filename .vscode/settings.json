@@ -1,3 +1,48 @@
 {
-    "cmake.sourceDirectory": "C:/checkouts/github/SWAN/src/cmake"
+    "cmake.sourceDirectory": "/workspaces/SWAN/src/cmake",
+    "fortran.compiler": "gfortran",
+    "fortran.provide_hover": true,
+    "fortran.provide_diagnostics": true,
+    "fortran.linter.compiler": "Disabled",
+    "fortran.linter.compilerOptions": [
+        "-ffixed-form",
+        "-std=legacy",
+        "-w"
+    ],
+    "fortran.linter.includePaths": [
+        "${workspaceFolder}/src",
+        "${workspaceFolder}/build/"
+    ],
+    "files.associations": {
+        "*.for": "FortranFixedForm",
+        "*.ftn": "FortranFixedForm",
+        "*.f": "FortranFixedForm",
+        "*.ftn90": "FortranFreeForm"
+    },
+    "workbench.colorCustomizations": {
+        "titleBar.inactiveBackground": "#07ee45", // Gray when not focused
+    },
+    "chat.agent.sandbox.enabled": "on",
+    "chat.tools.terminal.enableAutoApprove": true,
+    "chat.tools.terminal.autoApprove": {
+    "git": true,
+    "awk": true
+    },
+    "chat.agent.sandbox.fileSystem.userConfiguredPaths": {
+        "readonlyPaths": [
+            "/vscode",
+            "/usr","/usr/bin",
+            "/bin",
+            "/home/dev/.conan2",
+            "/opt"
+        ],
+        "readwritePaths": [
+            "/workspaces/SWAN",
+            "/workspaces/wph_swan",
+            "/tmp"
+        ],
+        "deniedPaths": [
+            "/home/dev/.aws"
+        ]
+    }
 }
