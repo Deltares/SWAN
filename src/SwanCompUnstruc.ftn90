@@ -96,6 +96,8 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     use m_snl3
     use m_parall
     use m_obsta, only: OBSTDAT_PTR
+    use, intrinsic :: ieee_arithmetic, only: ieee_support_underflow_control, &
+        ieee_get_underflow_mode, ieee_set_underflow_mode
 !METIS    use SwanParallel
 !
     implicit none
@@ -285,6 +287,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     !
     logical                               :: fguess    ! indicate whether first guess need to be applied or not
     logical                               :: lpredt    ! indicate whether action density in first iteration need to be estimated or not
+    logical                               :: underflow_was_gradual
     !
     logical, dimension(:,:), allocatable  :: anybin    ! true if bin is active in considered sweep
     logical, dimension(:,:), allocatable  :: anyblk    ! true if bin is blocked by a counter current based on a CFL criterion
@@ -450,7 +453,14 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     !$omp private(iddlow, iddtop, idtot, isslow, isstop, istot) &
     !$omp private(abrbot, kmespc, idwmin, idwmax, hs, etot, qbloc, ufric, fpm, thetaw, hm, wind10, smebrk, kteta) &
     !$omp private(dhdx, dhdy, dkdx, dkdy) &
+    !$omp private(underflow_was_gradual) &
     !$omp copyin(ICMAX, COSLAT, IPTST, TESTFL, RDFSIN)
+    !
+    ! Threads may have been created before SWMAIN changed its mode.
+    if (ieee_support_underflow_control(1.)) then
+       call ieee_get_underflow_mode(underflow_was_gradual)
+       call ieee_set_underflow_mode(gradual=.false.)
+    endif
     !
     ! print number of threads set by environment
     !
@@ -1613,6 +1623,8 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     deallocate(qtl1)
     deallocate(qtl2)
 !TIMG    call SWTSTO(101)
+    !
+    if (ieee_support_underflow_control(1.)) call ieee_set_underflow_mode(underflow_was_gradual)
     !
     ! end of parallel region
     !

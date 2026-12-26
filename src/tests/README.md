@@ -29,6 +29,23 @@ It also runs the original geometry through a SERIES coordinate input with
 unequal file/component header counts, and compares the resulting wave heights.
 Its input and output files are created in temporary directories and removed
 after the test.
+
+The `swan_philim` test exercises the action limiter's upper and lower bounds,
+active-bin mask, breaking threshold, limiter counters, and short spectra.
+Build `swan_philim_test` and run `ctest --test-dir <build> -R "^swan_philim$"
+to run it independently.
+
+The `swan_dia_workspace` test checks that all three DIA variants produce the
+same sources with cleared and poisoned work arrays. It covers sector sweeps
+and full-circle sweeps with wrapped frequency-dependent direction windows.
+Build `swan_dia_workspace_test` and run
+`ctest --test-dir <build> -R "^swan_dia_workspace$"` to run it independently.
+
+The `swan_abrupt_underflow` tests run a model with one and four OpenMP
+threads, check small source terms for subnormals, and verify that the
+caller's thread underflow modes are restored. Run them with
+`ctest --test-dir <build> -R "^swan_abrupt_underflow_"`.
+
 ## Fortran coding profile and compatibility
 
 The coordinate module uses named kinds, restricted imports, explicit legacy

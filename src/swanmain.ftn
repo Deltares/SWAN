@@ -133,6 +133,24 @@
 !***********************************************************************
 !                                                                      *
       SUBROUTINE SWMAIN                                                   40.31 34.01
+      USE, INTRINSIC :: IEEE_ARITHMETIC, ONLY:
+     &     IEEE_SUPPORT_UNDERFLOW_CONTROL, IEEE_GET_UNDERFLOW_MODE,
+     &     IEEE_SET_UNDERFLOW_MODE
+      IMPLICIT NONE
+      LOGICAL UNDERFLOW_WAS_GRADUAL
+!
+!     Restore the caller's mode even when the computation returns early.
+!
+      IF (IEEE_SUPPORT_UNDERFLOW_CONTROL(1.)) THEN
+        CALL IEEE_GET_UNDERFLOW_MODE(UNDERFLOW_WAS_GRADUAL)
+        CALL IEEE_SET_UNDERFLOW_MODE(GRADUAL=.FALSE.)
+      ENDIF
+      CALL SWMAIN_RUN
+      IF (IEEE_SUPPORT_UNDERFLOW_CONTROL(1.))
+     &   CALL IEEE_SET_UNDERFLOW_MODE(UNDERFLOW_WAS_GRADUAL)
+      END
+!
+      SUBROUTINE SWMAIN_RUN
 !                                                                      *
 !***********************************************************************
 !

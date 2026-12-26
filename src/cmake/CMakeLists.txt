@@ -411,6 +411,60 @@ if(BUILD_TESTING)
     add_test(NAME swan_coordinate_model
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_coordinate_model.py
             $<TARGET_FILE:${SWANEXE}>)
+
+    add_executable(swan_philim_test ../tests/test_philim.f90)
+    target_include_directories(swan_philim_test PRIVATE
+        ${SWANMOD_MODULE_DIRECTORY}
+        ${SWANMOD_MODULE_DIRECTORY}/$<CONFIG>)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(swan_philim_test PRIVATE
+            "$<LINK_GROUP:RESCAN,${SWANLIB},swanmod,swanmod_xnl,swanmod_io,swanmod_core,swanmod_base>"
+            netCDF::netcdff)
+    else()
+        target_link_libraries(swan_philim_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+    endif()
+    if(WIN32 AND USE_MPI)
+        target_link_directories(swan_philim_test PRIVATE "${mpi_library_path}")
+        target_link_libraries(swan_philim_test PRIVATE "${mpi_fortran_library}")
+    endif()
+    add_test(NAME swan_philim COMMAND swan_philim_test)
+
+    add_executable(swan_dia_workspace_test ../tests/test_dia_workspace.f90)
+    target_include_directories(swan_dia_workspace_test PRIVATE
+        ${SWANMOD_MODULE_DIRECTORY}
+        ${SWANMOD_MODULE_DIRECTORY}/$<CONFIG>)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(swan_dia_workspace_test PRIVATE
+            "$<LINK_GROUP:RESCAN,${SWANLIB},swanmod,swanmod_xnl,swanmod_io,swanmod_core,swanmod_base>"
+            netCDF::netcdff)
+    else()
+        target_link_libraries(swan_dia_workspace_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+    endif()
+    if(WIN32 AND USE_MPI)
+        target_link_directories(swan_dia_workspace_test PRIVATE "${mpi_library_path}")
+        target_link_libraries(swan_dia_workspace_test PRIVATE "${mpi_fortran_library}")
+    endif()
+    add_test(NAME swan_dia_workspace COMMAND swan_dia_workspace_test)
+
+    if(NOT USE_MPI)
+        add_executable(swan_abrupt_underflow_test ../tests/test_abrupt_underflow.f90)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_link_libraries(swan_abrupt_underflow_test PRIVATE
+                "$<LINK_GROUP:RESCAN,${SWANLIB},swanmod,swanmod_xnl,swanmod_io,swanmod_core,swanmod_base>"
+                netCDF::netcdff)
+        else()
+            target_link_libraries(swan_abrupt_underflow_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+        endif()
+        foreach(threads 1 4)
+            set(underflow_test_dir "${CMAKE_CURRENT_BINARY_DIR}/tests/underflow-${threads}")
+            file(MAKE_DIRECTORY "${underflow_test_dir}")
+            add_test(NAME swan_abrupt_underflow_${threads} COMMAND swan_abrupt_underflow_test)
+            set_tests_properties(swan_abrupt_underflow_${threads} PROPERTIES
+                WORKING_DIRECTORY "${underflow_test_dir}"
+                ENVIRONMENT "OMP_NUM_THREADS=${threads};OMP_DYNAMIC=FALSE"
+                SKIP_RETURN_CODE 77)
+        endforeach()
+    endif()
 endif()
 
 #
