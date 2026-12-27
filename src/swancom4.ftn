@@ -4677,6 +4677,11 @@
      &        WIS, WID
       REAL    E(MDC,MSC), SAN(MDC,MSC), SAP(MDC,MSC)
       REAL    PEAK(MSC), UPPER0, UPPER1, UPPER
+      INTEGER REL, SHIFT(0:MDC-1)
+      REAL    ANGLE, OFFSET
+      REAL    COSINE(0:MDC-1), SINE(0:MDC-1), WEIGHT(0:MDC-1)
+      REAL    ANGULAR_COS(0:MDC-1), ANGULAR_FACTOR(0:MDC-1)
+      LOGICAL EVALUATED(0:MDC-1)
       LOGICAL OUTSID, PAIR_ACTIVE(MSC*MSC)
 !
 !  9. Subroutines calling
@@ -4734,6 +4739,83 @@
            ENDDO
         ENDDO
 !
+        IF (FULCIR) THEN
+!
+!          On a full circle, triad geometry depends only on the
+!          relative direction, not on the absolute directions.
+!
+           DO REL = 0, MDC-1
+              ANGLE = -REAL(REL)*DDIR
+              SINE(REL) = SIN(ANGLE)
+              COSINE(REL) = COS(ANGLE)
+           ENDDO
+           J = 0
+           DO IS1 = 1, MSC
+              SIG1 = SPCSIG(IS1)
+              K1 = KWAVE(IS1,1)
+              DO IS2 = 1, MSC
+                 J = J+1
+                 IF (.NOT.PAIR_ACTIVE(J)) CYCLE
+                 SIG2 = SPCSIG(IS2)
+                 SIG3 = ABS(SIG2-SIG1)
+                 WIS = QTL1(J,1)
+                 IS3 = INT(QTL1(J,2))
+                 K2 = KWAVE(IS2,1)
+                 K3 = (1.-WIS)*KWAVE(IS3,1) + WIS*KWAVE(IS3+1,1)
+                 DS2DD = FRINTF * SIG2 * DDIR
+                 EVALUATED = .FALSE.
+                 DO REL = 0, MDC-1
+                    COS12 = COSINE(REL)
+                    SIN12 = SINE(REL)
+                    K12 = SQRT(K1*K1 + K2*K2 - 2.*K1*K2*COS12)
+                    IF (SIG2.GT.SIG1) THEN
+                       OFFSET = REAL(REL) -
+     &                    ASIN(MAX(-1.,MIN(1.,K1/K12*SIN12))) / DDIR
+                    ELSE
+                       OFFSET =
+     &                    -ASIN(MAX(-1.,MIN(1.,-K2/K12*SIN12))) / DDIR
+                    ENDIF
+                    SHIFT(REL) = MODULO(FLOOR(OFFSET),MDC)
+                    WEIGHT(REL) = OFFSET - REAL(FLOOR(OFFSET))
+                    COS23 = (K2-K1*COS12) / K12
+                    IF (SIG2.LE.SIG1) COS23 = -COS23
+                    ANGULAR_COS(REL) = COS23
+                 ENDDO
+                 DO IDDUM = IDDLOW, IDDTOP
+                    ID1 = MODULO(IDDUM-1,MDC)+1
+                    E1 = E(ID1,IS1)
+                    REL = MODULO(1-ID1,MDC)
+                    DO ID2 = 1, MDC
+                       ID3 = ID1 + SHIFT(REL)
+                       IF (ID3.GT.MDC) ID3 = ID3 - MDC
+                       ID3P = ID3+1
+                       IF (ID3P.GT.MDC) ID3P = 1
+                       WID = WEIGHT(REL)
+                       E3 = (1.-WIS)*(1.-WID)*E(ID3,IS3) +
+     &                      (1.-WIS)*WID*E(ID3P,IS3) +
+     &                      WIS*(1.-WID)*E(ID3,IS3+1) +
+     &                      WIS*WID*E(ID3P,IS3+1)
+                       IF (E3*FRINTF*SIG3*DDIR.GT.ETRSH) THEN
+                          IF (.NOT.EVALUATED(REL)) THEN
+                             FT = 1.
+                             IF (ANGULAR_COS(REL).NE.1.)
+     &                          FT = SANDN(ANGULAR_COS(REL))
+                             ANGULAR_FACTOR(REL) = FT * FT
+                             EVALUATED(REL) = .TRUE.
+                          ENDIF
+                          FT2 = ANGULAR_FACTOR(REL)
+                          STRI1 = QTL2(J,1)*FT2*E3*E1
+                          STRI2 = QTL2(J,2)*FT2*E3*E(ID2,IS2)
+                          SAN(ID1,IS1) = SAN(ID1,IS1) + STRI1*DS2DD
+                          SAP(ID1,IS1) = SAP(ID1,IS1) + STRI2*DS2DD
+                       ENDIF
+                       REL = REL+1
+                       IF (REL.EQ.MDC) REL = 0
+                    ENDDO
+                 ENDDO
+              ENDDO
+           ENDDO
+        ELSE
         DO IDDUM = IDDLOW, IDDTOP
            ID1 = MOD ( IDDUM - 1 + MDC , MDC ) + 1
            J = 0
@@ -4846,6 +4928,7 @@
 !
            ENDDO
         ENDDO
+        ENDIF
 !
 !       --- store results in rhs and main diagonal according
 !           to Patankar-rules
