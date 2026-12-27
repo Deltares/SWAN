@@ -5476,6 +5476,9 @@
 !
       LOGICAL  ANYBLK(MDC,MSC)     ,ANYBIN(MDC,MSC)
 !
+      INTEGER NDISP
+      LOGICAL WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
+!
       INTEGER IENT
 !
       SAVE IENT
@@ -5491,12 +5494,17 @@
 !
 !     set leak coefficient at 0
 !
-      LEAKC1 = 0.
+      IF (LADDS) THEN
+        LEAKC1 = 0.
 !
 !     *** set all transport coeff at 0 ***
 !
-      TRAC0(1:MDC,1:MSC,1:MTRNP) = 0.                                     40.85
-      TRAC1(1:MDC,1:MSC,1:MTRNP) = 0.                                     40.85
+        CALL BUDGET_USE(NDISP,WANT_GENR,WANT_REDS,WANT_TRAN,WANT_RADS)
+        IF (WANT_TRAN) THEN
+          TRAC0(1:MDC,1:MSC,1:MTRNP) = 0.                                 40.85
+          TRAC1(1:MDC,1:MSC,1:MTRNP) = 0.                                 40.85
+        END IF
+      END IF
 !
 !TIMG      CALL SWTSTA(140)                                                    40.23
 !
@@ -7481,6 +7489,8 @@
       LOGICAL  GROWW(MDC,MSC) ,
      &         ANYBIN(MDC,MSC),                                           40.41
      &         ANYWND(MDC)
+      INTEGER NDISP
+      LOGICAL WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
 !
       SAVE IENT
       DATA IENT/0/
@@ -7496,10 +7506,13 @@
 !     *** set all dissipation coeff at 0 ***
 !
       IF (LADDS) THEN
-        DISSC0(1:MDC,1:MSC,1:MDISP) = 0.                                  40.67
-        DISSC1(1:MDC,1:MSC,1:MDISP) = 0.                                  40.67
-        REDC0(1:MDC,1:MSC,1:MREDS) = 0.                                   40.85
-        REDC1(1:MDC,1:MSC,1:MREDS) = 0.                                   40.85
+        CALL BUDGET_USE(NDISP,WANT_GENR,WANT_REDS,WANT_TRAN,WANT_RADS)
+        DISSC0(1:MDC,1:MSC,1:NDISP) = 0.                                  40.67
+        DISSC1(1:MDC,1:MSC,1:NDISP) = 0.                                  40.67
+        IF (WANT_REDS) THEN
+          REDC0(1:MDC,1:MSC,1:MREDS) = 0.                                 40.85
+          REDC1(1:MDC,1:MSC,1:MREDS) = 0.                                 40.85
+        END IF
       ENDIF
 !
 !     *** set all generation coeff at 0 ***

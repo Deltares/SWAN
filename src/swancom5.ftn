@@ -5007,6 +5007,37 @@
 !
 !*******************************************************************
 !
+      SUBROUTINE BUDGET_USE (NDISP,WANT_GENR,WANT_REDS,WANT_TRAN,
+     &                       WANT_RADS)
+!
+!*******************************************************************
+!
+!     States which parts of the budget ADDDIS reads, so its readers and
+!     the clearing in ACTION and SOURCE use the same rules.
+!
+      USE SWCOMM3                                                         40.41
+!
+      IMPLICIT NONE
+!
+      INTEGER NDISP
+      LOGICAL WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
+!
+      NDISP = 4
+      IF (IVEG.NE.0)   NDISP = 5
+      IF (ITURBV.NE.0) NDISP = 6
+      IF (IMUD.NE.0)   NDISP = 7
+      IF (IICE.NE.0)   NDISP = MDISP
+!
+      WANT_RADS = JRADS.GT.1
+      WANT_GENR = WANT_RADS .OR. JGENR.GT.1 .OR. JGSXW.GT.1
+      WANT_REDS = WANT_RADS .OR. JREDS.GT.1 .OR. JRSXQ.GT.1 .OR.
+     &            JRSXT.GT.1 .OR. JRSXB.GT.1 .OR. JRSXC.GT.1
+      WANT_TRAN = WANT_RADS .OR. JTRAN.GT.1 .OR. JTSXG.GT.1 .OR.
+     &            JTSXT.GT.1 .OR. JTSXS.GT.1
+      END SUBROUTINE BUDGET_USE
+!
+!*******************************************************************
+!
       SUBROUTINE ADDDIS (DISSXY     ,LEAKXY     ,
      &                   AC2        ,ANYBIN     ,
      &                   DISC0      ,DISC1      ,
@@ -5195,24 +5226,13 @@
       INTEGER, SAVE :: IENT=0
       CALL STRACE (IENT, 'ADDDIS')
 !
-      WANT_RADS = JRADS.GT.1
-      WANT_GENR = WANT_RADS .OR. JGENR.GT.1 .OR. JGSXW.GT.1
-      WANT_REDS = WANT_RADS .OR. JREDS.GT.1 .OR. JRSXQ.GT.1 .OR.
-     &            JRSXT.GT.1 .OR. JRSXB.GT.1 .OR. JRSXC.GT.1
-      WANT_TRAN = WANT_RADS .OR. JTRAN.GT.1 .OR. JTSXG.GT.1 .OR.
-     &            JTSXT.GT.1 .OR. JTSXS.GT.1
+      CALL BUDGET_USE(NDISP,WANT_GENR,WANT_REDS,WANT_TRAN,WANT_RADS)
 !
       ADISSIP(1:MDISP) = 0.                                               40.67
       AGENERT(1:MGENR) = 0.                                               40.85
       AREDIST(1:MREDS) = 0.                                               40.85
       ATRANSP(1:MTRNP) = 0.                                               40.85
       ARADSTR          = 0.                                               40.85
-!     Terms after the last enabled dissipation process remain zero.
-      NDISP = 4
-      IF (IVEG.NE.0)   NDISP = 5
-      IF (ITURBV.NE.0) NDISP = 6
-      IF (IMUD.NE.0)   NDISP = 7
-      IF (IICE.NE.0)   NDISP = MDISP
       DO 100 ISC = 1, MSC
         DSDD  = DDIR * FRINTF * SPCSIG(ISC)
         SDSDD = DSDD * SPCSIG(ISC)
