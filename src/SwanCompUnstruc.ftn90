@@ -174,6 +174,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     integer, dimension(2)                 :: vu        ! upwave vertices in present cell
     integer, dimension(24)                :: wwint     ! counters for 4 wave-wave interactions (see routine FAC4WW)
     integer, dimension(24)                :: wwint_local
+    logical                               :: obst_dirty
     !
     integer, dimension(:), allocatable    :: idcmax    ! maximum frequency-dependent counter in directional space
     integer, dimension(:), allocatable    :: idcmin    ! minimum frequency-dependent counter in directional space
@@ -473,6 +474,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     !$omp private(dhdx, dhdy, dkdx, dkdy, duxdx, duxdy, duydx, duydy) &
     !$omp private(dummy, rval1, rval2, ierror, msgstr) &
     !$omp private(wwint_local) &
+    !$omp private(obst_dirty) &
     !$omp private(ready) &
     !$omp private(underflow_was_gradual) &
     !$omp copyin(ICMAX, COSLAT, IXCGRD, IYCGRD, IPTST, TESTFL, RDFSIN)
@@ -523,6 +525,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     allocate(reflso(MDC,MSC))
     obredf = 1.
     reflso = 0.
+    obst_dirty = .false.
     allocate( alimw(MDC,MSC))
     allocate( groww(MDC,MSC))
     allocate(anyblk(MDC,MSC))
@@ -1110,8 +1113,11 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                       !
 !TIMG                      call SWTSTA(136)
                       if ( NUMOBS > 0 ) then
-                         obredf = 1.
-                         reflso = 0.
+                         if (obst_dirty) then
+                            obredf = 1.
+                            reflso = 0.
+                            obst_dirty = .false.
+                         endif
                          !
                          ! determine obstacle for the link(s) in the computational stencil
                          ! Alias face obstacles without copying their data.
@@ -1142,6 +1148,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                          enddo
                          !
                          if ( associated(link(1)%PTR) .or. associated(link(2)%PTR) ) then
+                            obst_dirty = .true.
                             !
                             call SWTRCF ( compda(1,JDP2), compda(1,JWLV2), compda(1,JHS)  , link, obredf    , ac2, reflso, dummy ,         &
                                           dummy         , dummy          , cax            , cay , rdx       , rdy, anybin, spcsig, spcdir, &

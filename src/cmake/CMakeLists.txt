@@ -412,6 +412,9 @@ if(BUILD_TESTING)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_coordinate_model.py
             $<TARGET_FILE:${SWANEXE}>)
     if(NOT USE_MPI)
+        add_test(NAME swan_structured_wavefront
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_structured_wavefront.py
+                $<TARGET_FILE:${SWANEXE}>)
         add_test(NAME swan_unstructured_openmp
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_unstructured_openmp.py
                 $<TARGET_FILE:${SWANEXE}>)

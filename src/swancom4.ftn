@@ -3999,8 +3999,6 @@
       INTEGER ID, ID1, ID2, IDD, IDDUM, IDW, IENT, II, IS, ISMAX
       REAL    BIPH, CG, DEP, E0, ED0, EDM, EDPM, EE1, EE2, EE3, EM, EPM,
      &        FT, PWDTH, SIGPI, SINBPH, STRI
-      REAL    E(MSC), ED(MSC),
-     &        SA(MDC,MSC+ISP1(2)), SA3(MDC,MSC+ISP1(3))                   42.11
 !
 !  9. Subroutines calling
 !
@@ -4024,17 +4022,14 @@
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'SWLTA')
+      IF (URSELL(KCGRD(1)).LT.PTRIAD(5) .AND.
+     &    .NOT.(ITEST.GE.5 .AND. TESTFL)) RETURN
 !
       DEP  = DEP2  (KCGRD(1))
       BIPH = BIPHAS(KCGRD(1))
 
       CG  = 1.
 
-      E   = 0.
-      ED  = 0.
-      SA  = 0.
-      SA3 = 0.
-!
 !     --- compute maximum frequency for which interactions are calculated
 !
       ISMAX = 1
@@ -4049,6 +4044,13 @@
 !     --- compute 3 wave-wave interactions
 !
       IF ( .NOT.URSELL(KCGRD(1)).LT.PTRIAD(5) ) THEN
+         BLOCK
+         REAL :: E(MSC), ED(MSC),
+     &           SA(MDC,MSC+ISP1(2)), SA3(MDC,MSC+ISP1(3))
+         E   = 0.
+         ED  = 0.
+         SA  = 0.
+         SA3 = 0.
 !
 !        --- determine sine of biphase
 !
@@ -4197,6 +4199,7 @@
             END DO
          END DO
 
+         END BLOCK
       END IF
 !
 !     --- test output

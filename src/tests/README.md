@@ -51,6 +51,11 @@ four-thread unstructured runs with a one-thread run, including currents and
 multiple-DIA interactions. Run it with
 `ctest --test-dir <build> -R "^swan_unstructured_openmp$"`.
 
+The `swan_structured_wavefront` integration test compares repeated four-thread
+structured sweeps with the test-point row-pipeline fallback, for grids with
+dry points and reflective obstacles. Run it with
+`ctest --test-dir <build> -R "^swan_structured_wavefront$"`.
+
 The `swan_exchange_points` test checks the MPI exchange-point mapping,
 including multiple neighbours, duplicate addresses, and an empty exchange.
 Run it with `ctest --test-dir <build> -R "^swan_exchange_points$"`.

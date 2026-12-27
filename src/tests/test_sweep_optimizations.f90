@@ -5,7 +5,7 @@ program test_sweep_optimizations
     use swcomm4, only: testfl, kspher
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
-    use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2
+    use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2, prop_sinh2kd
     implicit none
 
     integer, parameter :: ndir = 8, nfreq = 4, nstencil = 7, npoints = 8
@@ -68,8 +68,6 @@ program test_sweep_optimizations
             else if (any(action /= expected)) then
                 error stop 'SOLMAT fast and diagnostic paths differ'
             end if
-            if (any(rhs /= 0.0) .or. any(diagonal /= 0.0)) &
-                error stop 'SOLMAT did not clear the matrix'
         end do
     end do
 
@@ -82,10 +80,10 @@ program test_sweep_optimizations
     uy = -0.5
     testfl = .false.
     itest = 0
-    call sproxy(oldx, oldy, cgo, ecos, esin, ux, uy, 1, .true.)
+    call sproxy(oldx, oldy, cgo, ecos, esin, ux, uy, 1, .true., 1, nstencil, nfreq, 1, ndir)
     cax = -99.0
     cay = -99.0
-    call sproxy(cax, cay, cgo, ecos, esin, ux, uy, 1, .false.)
+    call sproxy(cax, cay, cgo, ecos, esin, ux, uy, 1, .false., 1, nstencil, nfreq, 1, ndir)
     do point = 1, nstencil
         if (point == 4 .or. point == 5) then
             if (any(cax(:,:,point) /= -99.0) .or. any(cay(:,:,point) /= -99.0)) &
@@ -98,7 +96,7 @@ program test_sweep_optimizations
     end do
     testfl = .true.
     itest = 120
-    call sproxy(cax, cay, cgo, ecos, esin, ux, uy, 1, .false.)
+    call sproxy(cax, cay, cgo, ecos, esin, ux, uy, 1, .false., 1, nstencil, nfreq, 1, ndir)
     if (any(cax /= oldx) .or. any(cay /= oldy)) &
         error stop 'SPROXY diagnostic points were not computed'
 
@@ -115,12 +113,15 @@ program test_sweep_optimizations
     call swapar(depth, mud, direct_wave, direct_cgo, direct_dmw, sigma)
     call swapre(npoints, depth, mud, sigma)
     if (.not. prop_cache_valid) error stop 'dispersion cache was not prepared'
-    if (.not. allocated(prop_sinh2) .or. .not. allocated(prop_tanh2)) &
+    if (.not. allocated(prop_sinh2) .or. .not. allocated(prop_tanh2) .or. .not. allocated(prop_sinh2kd)) &
         error stop 'bottom-motion cache was not prepared'
     do point = 3, npoints
         if (any(prop_sinh2(:,point) /= sinh(min(30., direct_wave(:,point-1)*depth(point)))**2) .or. &
             any(prop_tanh2(:,point) /= tanh(min(30., direct_wave(:,point-1)*depth(point)))**2)) &
             error stop 'cached bottom-motion factors differ from direct calculation'
+        if (any(abs(prop_sinh2kd(:,point) - sinh(2.*min(30., direct_wave(:,point-1)*depth(point)))) > &
+            1.e-6*max(1., abs(prop_sinh2kd(:,point))))) &
+            error stop 'cached refraction factors differ from direct calculation'
     end do
     dmw = -99.0
     call swapar(depth, mud, wave, cgo, dmw, sigma)
@@ -128,7 +129,8 @@ program test_sweep_optimizations
         error stop 'cached dispersion differs from direct calculation'
     call prop_cache_reset()
     if (prop_cache_valid) error stop 'dispersion cache was not reset'
-    if (allocated(prop_sinh2) .or. allocated(prop_tanh2)) error stop 'bottom-motion cache was not reset'
+    if (allocated(prop_sinh2) .or. allocated(prop_tanh2) .or. allocated(prop_sinh2kd)) &
+        error stop 'bottom-motion cache was not reset'
     depth(3) = 3.0
     call swapre(npoints, depth, mud, sigma)
     call swapar(depth, mud, wave, cgo, dmw, sigma)

@@ -823,7 +823,7 @@
 !
       REAL ::  DDX   ,DDY   ,ACCUR ,XIS   ,SNLC1 ,DAL1  ,DAL2  ,DAL3      30.74
 !
-      LOGICAL :: PRECOR, UNDERFLOW_WAS_GRADUAL
+      LOGICAL :: PRECOR, UNDERFLOW_WAS_GRADUAL, OBST_DIRTY
 !
       INTEGER :: MNISL, MXNFL, MXNFR, NPFL, NPFR, NVARW, NWETP, IDEBUG    41.90 40.23
       REAL    :: FRAC                                                     40.23
@@ -865,6 +865,7 @@
      &                                       CAS,CAD                      40.22
 
       REAL, DIMENSION(:,:), ALLOCATABLE :: CGO,KWAVE,DMW                  40.59 40.22
+      REAL, DIMENSION(:), ALLOCATABLE :: URMSTOP
 
       REAL, DIMENSION(:,:), ALLOCATABLE :: ALIMW                          40.22
 
@@ -906,6 +907,12 @@
       REAL, DIMENSION(:,:), ALLOCATABLE :: QTL1, QTL2                     42.01
 
 !$    LOGICAL, ALLOCATABLE :: LLOCK(:,:)                                  40.31 40.22
+!$    LOGICAL :: USE_TILED_SWEEP
+!$    INTEGER :: NTHR_SWEEP, NX_SWP, NY_SWP, TX_BLK, TY_BLK, NTX, NTY
+!$    INTEGER :: N_TILES_TOTAL, TILES_DONE, Q_HEAD, Q_TAIL, TILE_EPOCH
+!$    INTEGER :: TX, TY, U_TILE, V_TILE, TILES_LEFT, SEEN_EPOCH
+!$    INTEGER :: CUR_EPOCH, IGP_SWEEP, WWINT_TILE(24)
+!$    INTEGER, ALLOCATABLE :: TILE_DEPS(:,:), READY_TX(:), READY_TY(:)
 
       INTEGER, ALLOCATABLE :: ISLMIN(:), NFLIM(:), NRSCAL(:)              40.23
 
@@ -1125,6 +1132,14 @@
 !
 !     *** Lock array for thread management                                40.22
 !$    ALLOCATE(LLOCK(MXC,MYC))                                            40.31 40.22
+!$    ALLOCATE(TILE_DEPS(MAX(1,(MXC+3)/4),MAX(1,(MYC+3)/4)),
+!$   &         READY_TX(MAX(1,(MXC+3)/4)*MAX(1,(MYC+3)/4)),
+!$   &         READY_TY(MAX(1,(MXC+3)/4)*MAX(1,(MYC+3)/4)),
+!$   &         STAT=ISTAT)
+!$    IF (ISTAT.NE.0) THEN
+!$       CALL MSGERR(4,'Allocation problem: sweep tile workspace')
+!$       RETURN
+!$    ENDIF
 
 !MPI!COH      ALLOCATE(AC2LOC(MCGRD))
 !MPI!COH      NEXCH = 0
@@ -1191,12 +1206,14 @@
 !$OMP PARALLEL DEFAULT(SHARED)                                            40.22
 !$OMP+PRIVATE(ITER, SWPDIR, IX, IY, II, IJ, IK)                           40.41 40.22
 !$OMP+PRIVATE(CAX, CAY, CAX1, CAY1, CAS, CAD, CGO, KWAVE, DMW)            40.59 40.22
+!$OMP+PRIVATE(URMSTOP)
 !$OMP+PRIVATE(SIGFT, CGFT, UXFT, UYFT, CFT, RFT, SFT, WFT, WSAVE)         41.90
 !$OMP+PRIVATE(CFD, WFD, WSAVD)                                            41.91
 !$OMP+PRIVATE(SWMATR, LSWMAT, ALIMW, GROWW, IDCMIN, IDCMAX)               40.22
 !$OMP+PRIVATE(ISCMIN, ISCMAX, UE, SA1, SA2, SFNL)                         40.41 40.22
 !$OMP+PRIVATE(DA1C, DA1P, DA1M, DA2C, DA2P, DA2M, DSNL)                   40.22
 !$OMP+PRIVATE(ANYWND, OBREDF)                                             40.41 40.22
+!$OMP+PRIVATE(OBST_DIRTY)
 !$OMP+PRIVATE(REFLSO, INOCNT, FBD)                                        41.80 40.41 40.31
 !$OMP+PRIVATE(IP,IDC,ISC)                                                 40.31
 !$OMP+PRIVATE(I1GRD,I2GRD,I1MYC,I2MYC)                                    40.31
@@ -1204,6 +1221,8 @@
 !$OMP+PRIVATE(IS,IE,INCI,JS,JE,INCJ,JSD,JED,JNODE,JWFRS,JWFRE)            40.31
 !$OMP+PRIVATE(QTL1,QTL2)                                                  42.01
 !$OMP+PRIVATE(UNDERFLOW_WAS_GRADUAL)
+!$OMP+PRIVATE(TX,TY,U_TILE,V_TILE,TILES_LEFT,SEEN_EPOCH,CUR_EPOCH)
+!$OMP+PRIVATE(IGP_SWEEP,WWINT_TILE)
 !$OMP+COPYIN(ICMAX,CSETUP)
 !$OMP+COPYIN(COSLAT,PROPSL)
 !$OMP+COPYIN(IPTST,TESTFL)
@@ -1239,6 +1258,8 @@
       ALLOCATE(CGO(MSC,MICMAX))                                           40.22
       ALLOCATE(KWAVE(MSC,MICMAX))                                         40.22
       ALLOCATE(DMW(MSC,MICMAX))                                           40.59
+      ALLOCATE(URMSTOP(MCGRD))
+      URMSTOP = 0.
 !     Since SWMATR has been broken up into a real array(SWMATR) and a     40.22
 !     logical array(LSWMAT), the size of each array has been adjusted     40.22
 !     to MSWMATR(x-2) and MLSWMAT(2) instead of the original equivalenced 40.22
@@ -1317,6 +1338,9 @@
 !
       ALLOCATE(OBREDF(MDC,MSC,2))                                         40.22
       ALLOCATE(REFLSO(MDC,MSC))                                           40.41
+      OBREDF = 1.
+      REFLSO = 0.
+      OBST_DIRTY = .FALSE.
 !
 !     *** for Bragg scattering, bottom spectrum needs to be stored        41.80
 !
@@ -1479,6 +1503,16 @@
 !     *** used (ICOND=4)                                       ***
 !
 !$OMP MASTER                                                              40.31
+      AC2(:,:,1) = 0.
+      COMPDA(1,JHS) = 0.
+!$    NTHR_SWEEP = OMP_GET_NUM_THREADS()
+!     Retain the row pipeline for diagnostics and modes with shared state.
+!$    USE_TILED_SWEEP = NTHR_SWEEP.GT.1 .AND. .NOT.PARLL .AND.
+!$   &   .NOT.ONED .AND. KREPTX.EQ.0 .AND. NPTST.EQ.0 .AND.
+!$   &   ITEST.LT.30 .AND. .NOT.LTRACE .AND. PROPSC.LE.2 .AND.
+!$   &   IQUAD.NE.4 .AND.
+!$   &   .NOT.(IWIND.EQ.8 .AND. IDRAG.EQ.6) .AND.
+!$   &   MXC.GE.10 .AND. MYC.GE.10
       IF ( IWIND.GE.3 .AND. NSTATC.EQ.0 .AND. ICOND.NE.4 ) THEN           40.41
 !     --- first guess will be used
          PRECOR = .TRUE.
@@ -1486,6 +1520,7 @@
          PRECOR = .FALSE.
       END IF
 !$OMP END MASTER                                                          40.31
+!$OMP BARRIER
 !
 !     *** call initialization procedure of XNL to create *.BQF ***        40.41
 !     *** interaction files                                    ***        40.41
@@ -1546,6 +1581,12 @@
           COMPDA(IP,JTSXS) = 0.                                           40.85
           COMPDA(IP,JRADS) = 0.                                           40.85
           COMPDA(IP,JQB  ) = 0.                                           40.67
+!$        IF (USE_TILED_SWEEP .AND. IP.GT.1 .AND.
+!$   &       (ITER.EQ.1 .OR. LSETUP.NE.0) .AND.
+!$   &       COMPDA(IP,JDP2).LE.DEPMIN) THEN
+!$           AC2(:,:,IP) = 0.
+!$           COMPDA(IP,JHS) = 0.
+!$        ENDIF
 !ESMF          IF (SAVE_SINBAC) SINBAC(:,:,IP) = 0.
         ENDDO
 !
@@ -1746,6 +1787,7 @@
 
 !           Initialize LLOCK in parallel                                  40.31
 !           Make .FALSE. at grid points where depth is negative           40.31
+!$          IF (.NOT.USE_TILED_SWEEP) THEN
 !$          DO IY = I1MYC,I2MYC                                           40.31
 !$            DO IX = 1, MXC                                              40.31
 !$              IF (COMPDA(KGRPNT(IX,IY),JDP2).GE.DEPMIN) THEN            40.31
@@ -1755,11 +1797,14 @@
 !$              ENDIF                                                     40.31
 !$            ENDDO                                                       40.31
 !$          ENDDO                                                         40.31
+!$          ENDIF
 
 !----------------------------------------------------------------------   40.31
 !     Synchronize threads before setting LLOCK for boundary.              40.31
 !----------------------------------------------------------------------   40.31
+!$          IF (.NOT.USE_TILED_SWEEP) THEN
 !$OMP BARRIER                                                             40.31
+!$          ENDIF
 
 !----------------------------------------------------------------------   40.31
 !     Begin master thread region.                                         40.31
@@ -1876,12 +1921,109 @@
               ENDIF
             ENDIF
 !
+!$          IF (USE_TILED_SWEEP) THEN
+!$             NX_SWP = ABS(IX2-IX1)+1
+!$             NY_SWP = ABS(IY2-IY1)+1
+!$             TX_BLK = MAX(4,MIN(8,NX_SWP/MAX(1,3*NTHR_SWEEP)))
+!$             TY_BLK = MAX(4,MIN(8,NY_SWP/MAX(1,3*NTHR_SWEEP)))
+!$             NTX = (NX_SWP+TX_BLK-1)/TX_BLK
+!$             NTY = (NY_SWP+TY_BLK-1)/TY_BLK
+!$             N_TILES_TOTAL = NTX*NTY
+!$             TILES_DONE = 0
+!$             TILE_EPOCH = 0
+!$             DO TY = 1, NTY
+!$                DO TX = 1, NTX
+!$                   TILE_DEPS(TX,TY) = 2
+!$                   IF (TX.EQ.1) TILE_DEPS(TX,TY) =
+!$   &                                  TILE_DEPS(TX,TY)-1
+!$                   IF (TY.EQ.1) TILE_DEPS(TX,TY) =
+!$   &                                  TILE_DEPS(TX,TY)-1
+!$                ENDDO
+!$             ENDDO
+!$             Q_HEAD = 1
+!$             Q_TAIL = 1
+!$             READY_TX(1) = 1
+!$             READY_TY(1) = 1
+!$          ENDIF
+!
 !----------------------------------------------------------------------   40.31
 !     End master thread region and synchronize threads                    40.31
 !----------------------------------------------------------------------   40.31
 !$OMP END MASTER                                                          40.31
 !$OMP BARRIER                                                             40.31
 !$OMP FLUSH                                                               40.31
+!
+!$          IF (USE_TILED_SWEEP) THEN
+!$             WWINT_TILE = 0
+!$             IF (IQUAD.GT.0) WWINT_TILE = WWINT
+!     A tile is queued once its upwind x and y neighbors have completed.
+!$             DO
+!$OMP CRITICAL(SWEEP_TILE_QUEUE)
+!$                IF (Q_HEAD.LE.Q_TAIL) THEN
+!$                   TX = READY_TX(Q_HEAD)
+!$                   TY = READY_TY(Q_HEAD)
+!$                   Q_HEAD = Q_HEAD+1
+!$                ELSE
+!$                   TX = 0
+!$                   SEEN_EPOCH = TILE_EPOCH
+!$                ENDIF
+!$                TILES_LEFT = N_TILES_TOTAL-TILES_DONE
+!$OMP END CRITICAL(SWEEP_TILE_QUEUE)
+!$                IF (TX.EQ.0) THEN
+!$                   IF (TILES_LEFT.LE.0) EXIT
+!$                   DO
+!$OMP ATOMIC READ
+!$                      CUR_EPOCH = TILE_EPOCH
+!$                      IF (CUR_EPOCH.NE.SEEN_EPOCH) EXIT
+!$OMP TASKYIELD
+!$                   ENDDO
+!$                   CYCLE
+!$                ENDIF
+!$                DO V_TILE = (TY-1)*TY_BLK+1,MIN(TY*TY_BLK,NY_SWP)
+!$                   IY = IY1-(V_TILE-1)*KSY
+!$                   DO U_TILE = (TX-1)*TX_BLK+1,MIN(TX*TX_BLK,NX_SWP)
+!$                      IX = IX1-(U_TILE-1)*KSX
+!$                      IGP_SWEEP = KGRPNT(IX,IY)
+!$                      IF (IGP_SWEEP.LE.1) CYCLE
+!$                      IF (COMPDA(IGP_SWEEP,JDP2).LE.DEPMIN) CYCLE
+!$                      CALL SWOMPU (SWPDIR,KSX,KSY,IX,IY,DDX,DDY,
+!$   &                    DT,SNLC1,DAL1,DAL2,DAL3,XIS,SWTSDA,INOCNT,
+!$   &                    AC2,COMPDA,SPCDIR,SPCSIG,XYTST,ITER,CGO,
+!$   &                    CAX,CAY,CAS,CAD,SWMATR,LSWMAT,KWAVE,DMW,
+!$   &                    ALIMW,GROWW,UE,SA1,SA2,DA1C,DA1P,DA1M,
+!$   &                    DA2C,DA2P,DA2M,SFNL,DSNL,MEMNL4,QTL1,QTL2,
+!$   &                    IDCMIN,IDCMAX,WWINT_TILE,WWAWG,WWSWG,
+!$   &                    ISCMIN,ISCMAX,ANYWND,AC1,IT,XCGRID,YCGRID,
+!$   &                    KGRPNT,CROSS,OBREDF,REFLSO,FBD,MEMBRG,
+!$   &                    SIGFT,CGFT,UXFT,UYFT,CFT,RFT,SFT,WFT,WSAVE,
+!$   &                    CFD,WFD,WSAVD,MEMQCM,MEMQCB,ISLMIN,NFLIM,
+!$   &                    NRSCAL,MEMSINA,MEMSINB,CAX1,CAY1,URMSTOP,
+!$   &                    OBST_DIRTY)
+!$                   ENDDO
+!$                ENDDO
+!$OMP CRITICAL(SWEEP_TILE_QUEUE)
+!$                TILES_DONE = TILES_DONE+1
+!$                IF (TX.LT.NTX) THEN
+!$                   TILE_DEPS(TX+1,TY) = TILE_DEPS(TX+1,TY)-1
+!$                   IF (TILE_DEPS(TX+1,TY).EQ.0) THEN
+!$                      Q_TAIL = Q_TAIL+1
+!$                      READY_TX(Q_TAIL) = TX+1
+!$                      READY_TY(Q_TAIL) = TY
+!$                   ENDIF
+!$                ENDIF
+!$                IF (TY.LT.NTY) THEN
+!$                   TILE_DEPS(TX,TY+1) = TILE_DEPS(TX,TY+1)-1
+!$                   IF (TILE_DEPS(TX,TY+1).EQ.0) THEN
+!$                      Q_TAIL = Q_TAIL+1
+!$                      READY_TX(Q_TAIL) = TX
+!$                      READY_TY(Q_TAIL) = TY+1
+!$                   ENDIF
+!$                ENDIF
+!$OMP ATOMIC UPDATE
+!$                TILE_EPOCH = TILE_EPOCH+1
+!$OMP END CRITICAL(SWEEP_TILE_QUEUE)
+!$             ENDDO
+!$          ELSE
 !
 !WFR! ======================================================================  40.30
 !WFR!                                                                         40.30
@@ -2058,7 +2200,8 @@
      &            MEMQCM           ,MEMQCB           ,                    41.91 41.90
      &            ISLMIN           ,NFLIM            ,NRSCAL           ,  40.23
      &            MEMSINA          ,MEMSINB          ,                    40.88
-     &            CAX1             ,CAY1                                  40.22
+     &            CAX1             ,CAY1            ,URMSTOP          ,
+     &            OBST_DIRTY
      &                                                                 )
 !TIMG                CALL SWTSTO(104)                                          40.23
 !MPI                IF (STPNOW()) RETURN                                      34.01
@@ -2097,6 +2240,7 @@
 !WFR
  400        CONTINUE
 !$OMP ENDDO NOWAIT                                                        40.22
+!$          ENDIF
 !JAC
 !JAC! ======================================================================  40.30
 !JAC!                                                                         40.30
@@ -2414,6 +2558,7 @@
       DEALLOCATE(CGO)                                                     40.22
       DEALLOCATE(KWAVE)                                                   40.22
       DEALLOCATE(DMW)                                                     40.59
+      DEALLOCATE(URMSTOP)
       DEALLOCATE(CAX)                                                     40.22
       DEALLOCATE(CAY)                                                     40.22
       DEALLOCATE(CAS)                                                     40.22
@@ -2521,6 +2666,7 @@
       DEALLOCATE(MEMSINA)                                                 40.88
       DEALLOCATE(MEMSINB)                                                 40.88
 !$    DEALLOCATE(LLOCK)                                                   40.22
+!$    DEALLOCATE(TILE_DEPS,READY_TX,READY_TY)
 !MPI!COH      DEALLOCATE(AC2LOC)
 !MPI!COH      DEALLOCATE(EXCHPTS)
       DEALLOCATE(SWTSDA)                                                  40.31
@@ -2591,7 +2737,7 @@
      &                   MEMQCM   ,MEMQCB   ,                             41.91 41.90
      &                   ISLMIN   ,NFLIM    ,NRSCAL   ,                   40.23
      &                   MEMSINA  ,MEMSINB  ,                             40.88
-     &                   CAX1,CAY1                                        33.08
+     &                   CAX1,CAY1,URMSTOP,OBST_DIRTY                     33.08
      &                                                 )
 !
 !************************************************************************
@@ -3024,7 +3170,7 @@
       LOGICAL  INSIDE                                                     33.09
       LOGICAL  LPREDT
       LOGICAL  SL_SAME_LEVELS
-      LOGICAL  FULL_SPROXY, EXACT_SECTOR
+      LOGICAL  FULL_SPROXY, EXACT_SECTOR, OBST_DIRTY
 !
       INTEGER :: XYTST(2*NPTST) ,IDCMIN(MSC)                              40.22
       INTEGER :: IDCMAX(MSC)    ,ISCMIN(MDC)    ,ISCMAX(MDC)
@@ -3603,8 +3749,11 @@
 !         *** in the stencil (between the three point on the stencil)    ***
 !         *** REFLSO(:,:) contains the contribution to the source term   ***
 !
-          OBREDF = 1.
-          REFLSO = 0.
+          IF (OBST_DIRTY) THEN
+             OBREDF = 1.
+             REFLSO = 0.
+             OBST_DIRTY = .FALSE.
+          ENDIF
 !
           IF (SWPDIR .EQ. 1 ) THEN
              LINK(1)%PTR => CROSS(1,KCGRD(1))%PTR
@@ -3621,6 +3770,7 @@
           ENDIF
 
           IF (ASSOCIATED(LINK(1)%PTR) .OR. ASSOCIATED(LINK(2)%PTR)) THEN                    40.00
+             OBST_DIRTY = .TRUE.
              IF (ITEST .GE. 120) THEN
                 WRITE(PRINTF,10) SWPDIR,KCGRD(1),
      &            GETOBSTINDEX(LINK(1)%PTR),GETOBSTINDEX(LINK(2)%PTR)
@@ -5847,6 +5997,7 @@
 !     IS    : Counter for the relative frequency band
 !
       INTEGER, SAVE :: IENT = 0
+      INTEGER :: IS_INT
 !
 !     AB2                : Sum of E_DSHKD2_DS_DD
 !     ACTOT_DSIG         : Integration term for calculating ACTOT
@@ -5982,17 +6133,23 @@
           TANH_K_X_DEP_2(:) = TANH(MIN(30.,
      &                        KWAVE(:,1)*DEP2(KCGRD(1))))**2
         ENDIF
-        ACTOT_DSIG(:)       = ACTOT_DSIG(:) *
-     &                        SIGPOW(:,1) * FRINTF_X_DDIR
-        ETOT_SIG_DSIG(:)    = ACTOT_DSIG(:) * SIGPOW(:,2)
-        ETOT_SIG2_DSIG(:)   = ACTOT_DSIG(:) * SIGPOW(:,3)
-        ETOT_SIG4_DSIG(:)   = ACTOT_DSIG(:) * SIGPOW(:,5)
-        ETOT_SIG_2_DSIG(:)  = ACTOT_DSIG(:) / SIGPOW(:,1)                 41.38
-        ETOT_DRK_DSIG(:)    = ETOT_DSIG(:) / SQRT(KWAVE(:,1))
-        ETOT_K_DSIG(:)      = ETOT_DSIG(:) * KWAVE(:,1)
-        ETOT_DSHKD2_DSIG(:) = ETOT_DSIG(:) / SINH_K_X_DEP_2(:)
-        ETOT_SIG2_DSHKD2_DSIG(:) = ETOT_SIG2_DSIG(:) / SINH_K_X_DEP_2(:)
-        ETOT_SIG2_DTHKD2_DSIG(:) = ETOT_SIG2_DSIG(:) / TANH_K_X_DEP_2(:)  40.88
+        DO IS_INT = 1, MSC
+          ACTOT_DSIG(IS_INT) = ACTOT_DSIG(IS_INT) *
+     &                         SIGPOW(IS_INT,1) * FRINTF_X_DDIR
+          ETOT_SIG_DSIG(IS_INT) = ACTOT_DSIG(IS_INT) * SIGPOW(IS_INT,2)
+          ETOT_SIG2_DSIG(IS_INT) = ACTOT_DSIG(IS_INT) * SIGPOW(IS_INT,3)
+          ETOT_SIG4_DSIG(IS_INT) = ACTOT_DSIG(IS_INT) * SIGPOW(IS_INT,5)
+          ETOT_SIG_2_DSIG(IS_INT) = ACTOT_DSIG(IS_INT)/SIGPOW(IS_INT,1)
+          ETOT_DRK_DSIG(IS_INT) = ETOT_DSIG(IS_INT) /
+     &                            SQRT(KWAVE(IS_INT,1))
+          ETOT_K_DSIG(IS_INT) = ETOT_DSIG(IS_INT)*KWAVE(IS_INT,1)
+          ETOT_DSHKD2_DSIG(IS_INT) = ETOT_DSIG(IS_INT) /
+     &                               SINH_K_X_DEP_2(IS_INT)
+          ETOT_SIG2_DSHKD2_DSIG(IS_INT) = ETOT_SIG2_DSIG(IS_INT) /
+     &                                    SINH_K_X_DEP_2(IS_INT)
+          ETOT_SIG2_DTHKD2_DSIG(IS_INT) = ETOT_SIG2_DSIG(IS_INT) /
+     &                                    TANH_K_X_DEP_2(IS_INT)
+        ENDDO
 !
         ACTOT         = SUM(ACTOT_DSIG)
         ETOT1         = SUM(ETOT_SIG_DSIG)

@@ -542,6 +542,8 @@
       ISTOT  =     1
       ISSLOW =  9999                                                      40.13
       ISSTOP = -9999                                                      40.13
+      IDDLOW =  9999
+      IDDTOP = -9999
       SWEEP_REGULAR = .FALSE.
       EXACT_SECTOR = .TRUE.
 !
@@ -670,20 +672,15 @@
      &           SECTOR(IS).NE.2) THEN
           EXACT_SECTOR = .FALSE.
         END IF
+        IF (SECTOR(IS).GT.0) THEN
+          IDDLOW = MIN(IDDLOW,IDCMIN(IS))
+          IDDTOP = MAX(IDDTOP,IDCMAX(IS))
+        ENDIF
 !
  500  CONTINUE
 !
 !     *** calculate minimum and maximum counters in frequency ***
 !     *** space if a current is present: ISCMIN and ISCMAX    ***
-!
-      IDDLOW =  9999
-      IDDTOP = -9999
-      DO IS = 1 , MSC
-        IF ( SECTOR(IS) .GT. 0 ) THEN
-          IDDLOW = MIN ( IDDLOW , IDCMIN(IS) )
-          IDDTOP = MAX ( IDDTOP , IDCMAX(IS) )
-        END IF
-      ENDDO
 !
 !     *** Determine counters for a certain sweep ***
 !
@@ -1223,6 +1220,7 @@
       USE OCPCOMM4                                                        40.41
       USE M_PARALL                                                        40.31
       USE M_DIFFR                                                         40.21
+      USE M_PROPCACHE, ONLY: PROP_SINH2KD
       USE SwanIEM, ONLY: ntf, dfiem, sflog                                41.85
 !
       IMPLICIT NONE
@@ -1656,9 +1654,13 @@
      &      (NSTATC.EQ.0 .OR. .NOT.DYNDEP)) THEN
           CAST1 = 0.
         ELSE
-          KD1 = KWAVE(IS,1) * DLOC1
-          IF ( KD1 .GT. 30.0 ) KD1 = 30.
-          VLSINH = SINH (2.* KD1 )
+          IF (ALLOCATED(PROP_SINH2KD) .AND. DLOC1.GT.DEPMIN) THEN
+            VLSINH = PROP_SINH2KD(IS,KCGRD(1))
+          ELSE
+            KD1 = KWAVE(IS,1) * DLOC1
+            IF ( KD1 .GT. 30.0 ) KD1 = 30.
+            VLSINH = SINH (2.* KD1 )
+          ENDIF
           COEF = SPCSIG(IS) / VLSINH
           CAST1 = KWAVE(IS,1) * COEF
         ENDIF
@@ -5013,7 +5015,7 @@
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: NPOINT
       REAL, INTENT(IN) :: DEP(NPOINT), MUDL(NPOINT), SPCSIG(MSC)
-      INTEGER :: IP, ISTAT
+      INTEGER :: IP, IS, ISTAT
       REAL :: N(MSC), ND(MSC), DM
 
       CALL PROP_CACHE_RESET()
@@ -5025,10 +5027,11 @@
          RETURN
       ENDIF
       ALLOCATE(PROP_SINH2(MSC,NPOINT), PROP_TANH2(MSC,NPOINT),
-     &         STAT=ISTAT)
+     &         PROP_SINH2KD(MSC,NPOINT), STAT=ISTAT)
       IF (ISTAT.NE.0) THEN
          IF (ALLOCATED(PROP_SINH2)) DEALLOCATE(PROP_SINH2)
          IF (ALLOCATED(PROP_TANH2)) DEALLOCATE(PROP_TANH2)
+         IF (ALLOCATED(PROP_SINH2KD)) DEALLOCATE(PROP_SINH2KD)
          CALL MSGERR(1,'Bottom-motion cache unavailable; computing '//
      &                 'factors at each point')
       ENDIF
@@ -5046,10 +5049,15 @@
                CALL KSCIP2(MSC,SPCSIG,DEP(IP),PROP_KWAVE(1,IP),
      &                     PROP_CGO(1,IP),N,ND,PROP_DMW(1,IP),DM)
             ENDIF
-            IF (ALLOCATED(PROP_SINH2))
-     &         CALL BOTTOM_MOTION_FACTORS(MSC,PROP_KWAVE(:,IP),DEP(IP),
+            IF (ALLOCATED(PROP_SINH2)) THEN
+               CALL BOTTOM_MOTION_FACTORS(MSC,PROP_KWAVE(:,IP),DEP(IP),
      &                                    PROP_SINH2(:,IP),
      &                                    PROP_TANH2(:,IP))
+               DO IS = 1, MSC
+                  PROP_SINH2KD(IS,IP) =
+     &               SINH(2.*MIN(30.,PROP_KWAVE(IS,IP)*DEP(IP)))
+               ENDDO
+            ENDIF
          ENDIF
       ENDDO
       PROP_CACHE_VALID = .TRUE.

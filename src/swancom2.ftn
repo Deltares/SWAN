@@ -35,6 +35,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_PROPCACHE, ONLY: PROP_SINH2
 !
       IMPLICIT NONE
 !
@@ -517,7 +518,13 @@
         DO 700 IS = 1, ISSTOP
           KD = KWAVE(IS,1) * DEP2(KCGRD(1))
           IF ( KD .LT. 10. ) THEN
-            FACB = CFBOT(IS) * (SPCSIG(IS) / SINH(KD)) **2                41.04 40.57 30.72
+            IF (ALLOCATED(PROP_SINH2) .AND.
+     &          DEP2(KCGRD(1)).GT.DEPMIN) THEN
+              FACB = CFBOT(IS) * SPCSIG(IS)**2 /
+     &               PROP_SINH2(IS,KCGRD(1))
+            ELSE
+              FACB = CFBOT(IS) * (SPCSIG(IS) / SINH(KD)) **2
+            ENDIF
 !
             DO 690 IDDUM = IDCMIN(IS) , IDCMAX(IS)
               ID = IDDUM
@@ -2478,6 +2485,7 @@
       REAL              :: B, P, BRKD, FBR                                40.63 40.53
       REAL              :: PWCAP1, PWCAP2, PWCAP9, PWCAP10, PWCAP11       40.63
       REAL              :: FAC1, FAC2                                     42.04
+      REAL              :: STP_RATIO_N2, K_RATIO, K_POW
       REAL              :: EF(MSC)                                        40.53
       REAL              :: C_K(MSC), C_LH(MSC), WCAP(MSC), WCIMPL(MSC)    42.04
       REAL              :: WCCUR(MDC,MSC)                                 41.11
@@ -2538,9 +2546,19 @@
         STP_PM = SQRT(PWCAP(2))
         N1     = PWCAP(11)
         N2     = 2. * PWCAP(9)
-        C_K(:) = PWCAP(1) * (1. - PWCAP(10) +
-     &           PWCAP(10) * (KWAVE(:,1) / KM_WAM)**N1) *
-     &           (STP_OV / STP_PM)**N2
+        STP_RATIO_N2 = (STP_OV / STP_PM)**N2
+        DO IS = 1, MSC
+          K_RATIO = KWAVE(IS,1) / KM_WAM
+          IF (N1.EQ.1.) THEN
+            K_POW = K_RATIO
+          ELSEIF (N1.EQ.2.) THEN
+            K_POW = K_RATIO*K_RATIO
+          ELSE
+            K_POW = K_RATIO**N1
+          ENDIF
+          C_K(IS) = PWCAP(1) * (1. - PWCAP(10) +
+     &              PWCAP(10)*K_POW) * STP_RATIO_N2
+        ENDDO
 !
       ENDIF
 !
