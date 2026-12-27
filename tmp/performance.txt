@@ -44,9 +44,9 @@ c0531c98eee9cb9945358e1f59a44af91b924419 | 2026-11-15 | Take work out of the rou
 dc27d929185f5f28b87514f626cb51c1cffb6b44 | 2026-11-17 | Do less work in each sweep, with the same output
 510d38a1509dd7ad19421916cf262227f0438467 | 2026-11-17 | Clear only the part of the budget that is read
 4ffe8af6dd447e9b436c2c99ba22b9a911c34a95 | 2026-11-17 | Do the DCTA triads with less work, with the same output
-
 0ec1db13f06409b552f30955b1de7fdeb0626392 | 2026-11-18 | Use the rotation of the full circle in the non-collinear DCTA
 eac013130a8687ef5a8b0f9d65fee3675806194c | 2026-11-21 | Take work out of each visit to a grid point: structured, unstructured and ST6
+
 beeafae242c1578ca060a1b2093b34d6a578d575 | 2026-11-22 | Speed up the sweep: no dry points, fused point kernels, a tiled OpenMP wavefront
 d1325b307126c8e07be8661cee302186a8b96950 | 2026-11-22 | Vectorise the spectral velocities on unstructured grids
 66b794dff4c7f333036cb3548e396b5293b6d520 | 2026-11-22 | Compute in the sweep only what the run reads

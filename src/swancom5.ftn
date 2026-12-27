@@ -234,7 +234,7 @@
      &                   IDDLOW    ,IDDTOP    ,ISSTOP    ,
      &                   DEP2      ,UX2       ,UY2       ,
      &                   SPCDIR    ,RDX       ,RDY       ,                40.41
-     &                   KGRPNT                                           40.41 40.13 30.21
+     &                   KGRPNT, EXACT_SECTOR                             40.41 40.13 30.21
      &                                                    )
 !
 !******************************************************************
@@ -511,7 +511,7 @@
      &          UY2(MCGRD)          ,
      &          RDX(MICMAX), RDY(MICMAX)                                  40.08
 !
-      LOGICAL   ANYBIN(MDC,MSC)     ,
+      LOGICAL   EXACT_SECTOR, ANYBIN(MDC,MSC)     ,
      &          LOWEST, LOWBIN, HGHBIN, SWEEP_REGULAR
 !
       SAVE IENT
@@ -543,6 +543,7 @@
       ISSLOW =  9999                                                      40.13
       ISSTOP = -9999                                                      40.13
       SWEEP_REGULAR = .FALSE.
+      EXACT_SECTOR = .TRUE.
 !
 !     --- part of computation of RDXs and RDYs moved to routine SWGEOM    40.41
 !
@@ -664,6 +665,10 @@
         IF ( SECTOR(IS) .GT. 2 ) THEN                                     10/MAR
           IDCMIN(IS) = 1
           IDCMAX(IS) = MDC
+          EXACT_SECTOR = .FALSE.
+        ELSE IF (IDSUM.GT.0 .AND. IDSUM.LT.MDC .AND.
+     &           SECTOR(IS).NE.2) THEN
+          EXACT_SECTOR = .FALSE.
         END IF
 !
  500  CONTINUE
@@ -757,6 +762,7 @@
         IF (ISSTOP.NE.-9999) WRITE (PRTEST, 555) IXCGRD(1)-1,
      &              IYCGRD(1)-1, ISSLOW, ISSTOP
         ISTOT = 0
+        EXACT_SECTOR = .FALSE.
         IF (IDTOT.NE.0) WRITE (PRTEST, 556) IXCGRD(1)-1,
      &              IYCGRD(1)-1, ISSLOW, ISSTOP, IDDLOW, IDDTOP           40.03
  556    FORMAT (' error SWPSEL in:', 2I5,'  min&max freq&dir ', 5I7)      40.03
@@ -878,7 +884,8 @@
       SUBROUTINE SPROXY (CAX        ,
      &                   CAY        ,CGO        ,ECOS       ,
      &                   ESIN       ,UX2        ,UY2        ,
-     &                   SWPDIR     ,OLD_LEVEL
+     &                   SWPDIR     ,OLD_LEVEL, IC_FIRST, IC_LAST,
+     &                   IS_LAST, ID_LOW, ID_HIGH
      &                                                      )
 !
 !****************************************************************
@@ -1067,6 +1074,8 @@
 !************************************************************************
 !
       INTEGER  IENT, IP, IC    ,IS    ,ID    ,SWPDIR
+      INTEGER  IC_FIRST, IC_LAST, IS_LAST, ID_LOW, ID_HIGH
+      INTEGER  NSEG, ISEG, IDFIRST(2), IDLAST(2)
       LOGICAL, INTENT(IN) :: OLD_LEVEL
 !
       REAL     CAX(MDC,MSC,ICMAX)          ,
@@ -1084,44 +1093,53 @@
       IF (TESTFL .AND. ITEST .GE. 5 ) WRITE (PRTEST,2)SWPDIR,KCGRD(1)
     2 FORMAT (' Start SPROXY ', 4I5)
 !
-      DO IC = 1, ICMAX                                                    40.13
+      CALL SWDIRSEG(ID_LOW,ID_HIGH,NSEG,IDFIRST,IDLAST)
+      DO IC = IC_FIRST, IC_LAST                                           40.13
         IF (.NOT.OLD_LEVEL .AND. (IC.EQ.4 .OR. IC.EQ.5)
      &      .AND. .NOT.(TESTFL .AND. ITEST.GE.120)) CYCLE
         IF ( KCGRD(IC) .LE. 1 ) THEN                                      30.21
-          DO 50 IS = 1, MSC
-            DO 40 ID = 1 , MDC
+          DO 50 IS = 1, IS_LAST
+           DO ISEG = 1, NSEG
+            DO 40 ID = IDFIRST(ISEG), IDLAST(ISEG)
               CAX(ID,IS,IC) = 0.
               CAY(ID,IS,IC) = 0.
  40         CONTINUE
+           ENDDO
  50       CONTINUE
         ELSE
 !
-          DO 70 IS = 1, MSC
-             DO 60 ID = 1, MDC
+          DO 70 IS = 1, IS_LAST
+            DO ISEG = 1, NSEG
+             DO 60 ID = IDFIRST(ISEG), IDLAST(ISEG)
                 CAX(ID,IS,IC) = CGO(IS,IC) * ECOS(ID)
                 CAY(ID,IS,IC) = CGO(IS,IC) * ESIN(ID)
  60          CONTINUE
+            ENDDO
  70       CONTINUE
 !
 !         --- adapt the velocities in case of diffraction
 !
           IF (IDIFFR.EQ.1 .AND. PDIFFR(3).NE.0.) THEN                     40.21
-             DO 90 IS = 1, MSC
-                DO 80 ID = 1 ,MDC
+             DO 90 IS = 1, IS_LAST
+               DO ISEG = 1, NSEG
+                DO 80 ID = IDFIRST(ISEG), IDLAST(ISEG)
                    CAX(ID,IS,IC) = CAX(ID,IS,IC)*DIFPARAM(KCGRD(IC))      40.21
                    CAY(ID,IS,IC) = CAY(ID,IS,IC)*DIFPARAM(KCGRD(IC))      40.21
  80             CONTINUE
+               ENDDO
  90          CONTINUE
           END IF
 !
 !         --- ambient currents added
 !
           IF (ICUR.EQ.1)  THEN                                            40.13
-             DO 110 IS = 1, MSC
-                DO 100 ID = 1, MDC
+             DO 110 IS = 1, IS_LAST
+               DO ISEG = 1, NSEG
+                DO 100 ID = IDFIRST(ISEG), IDLAST(ISEG)
                    CAX(ID,IS,IC) = CAX(ID,IS,IC) + UX2(KCGRD(IC))
                    CAY(ID,IS,IC) = CAY(ID,IS,IC) + UY2(KCGRD(IC))
 100             CONTINUE
+               ENDDO
 110          CONTINUE
           END IF
 !
@@ -1150,6 +1168,38 @@
 !
       RETURN
       END subroutine SPROXY
+!
+      SUBROUTINE SWDIRSEG(ID_LOW,ID_HIGH,NSEG,FIRST,LAST)
+!
+!     Split a possibly wrapped directional range into contiguous bins.
+!
+      USE SWCOMM3, ONLY: MDC
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: ID_LOW, ID_HIGH
+      INTEGER, INTENT(OUT) :: NSEG, FIRST(2), LAST(2)
+      INTEGER LO, HI
+      FIRST = 1
+      LAST = 0
+      IF (ID_HIGH.LT.ID_LOW) THEN
+        NSEG = 0
+      ELSE IF (ID_HIGH-ID_LOW+1.GE.MDC) THEN
+        NSEG = 1
+        LAST(1) = MDC
+      ELSE
+        LO = MODULO(ID_LOW-1,MDC)+1
+        HI = MODULO(ID_HIGH-1,MDC)+1
+        IF (LO.LE.HI) THEN
+          NSEG = 1
+          FIRST(1) = LO
+          LAST(1) = HI
+        ELSE
+          NSEG = 2
+          FIRST(1) = LO
+          LAST(1) = MDC
+          LAST(2) = HI
+        ENDIF
+      ENDIF
+      END SUBROUTINE SWDIRSEG
 !
 !****************************************************************
 !
@@ -5359,11 +5409,6 @@
 !       ASCE, World Scientific Publishing, Singapore, pp. 437-448
 !
       RADSXY(KCGRD(1)) = RADSXY(KCGRD(1)) + ARADSTR                       40.85
-!
-      IMATLA = 0.
-      IMATUA = 0.
-      IMAT5L = 0.
-      IMAT6U = 0.
 !
       RETURN
       END SUBROUTINE ADDDIS

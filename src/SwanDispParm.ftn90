@@ -1,4 +1,4 @@
-subroutine SwanDispParm ( kwave, cgo, dmw, dep2, mudl2, spcsig )
+subroutine SwanDispParm ( kwave, cgo, dmw, dep2, mudl2, spcsig, ic_first, ic_last )
 !
 !   --|-----------------------------------------------------------|--
 !     | Delft University of Technology                            |
@@ -55,10 +55,11 @@ subroutine SwanDispParm ( kwave, cgo, dmw, dep2, mudl2, spcsig )
 !
 !   Argument variables
 !
-    real, dimension(MSC,ICMAX), intent(out) :: cgo    ! group velocity
+    integer, intent(in)                     :: ic_first, ic_last
+    real, dimension(MSC,ICMAX), intent(inout) :: cgo ! group velocity
     real, dimension(nverts), intent(in)     :: dep2   ! water depth at current time level
-    real, dimension(MSC,ICMAX), intent(out) :: dmw    ! mud dissipation rate
-    real, dimension(MSC,ICMAX), intent(out) :: kwave  ! wave number
+    real, dimension(MSC,ICMAX), intent(inout) :: dmw  ! mud dissipation rate
+    real, dimension(MSC,ICMAX), intent(inout) :: kwave ! wave number
     real, dimension(nverts), intent(in)     :: mudl2  ! mud thickness at current time level
     real, dimension(MSC), intent(in)        :: spcsig ! relative frequency bins
 !
@@ -82,7 +83,7 @@ subroutine SwanDispParm ( kwave, cgo, dmw, dep2, mudl2, spcsig )
 !
     if (ltrace) call strace (ient,'SwanDispParm')
 
-    do ic = 1, ICMAX
+    do ic = ic_first, ic_last
        !
        ivert  = vs(ic)      ! points in computational stencil
        deploc = dep2(ivert)

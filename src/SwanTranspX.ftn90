@@ -75,13 +75,13 @@ subroutine SwanTranspX ( amat   , rhs  , ac2   , ac1   , cax   , cay   , &
     real, dimension(2), intent(in)              :: rdx    ! first component of contravariant base vector rdx(b) = a^(b)_1
     real, dimension(2), intent(in)              :: rdy    ! second component of contravariant base vector rdy(b) = a^(b)_2
     real, dimension(MDC,MSC), intent(inout)     :: rhs    ! right-hand side of system of equations in (sigma,theta) space
-    real, dimension(MDC,MSC,MTRNP), intent(out) :: trac0  ! explicit part of propagation in present vertex for output purposes
-    real, dimension(MDC,MSC,MTRNP), intent(out) :: trac1  ! implicit part of propagation in present vertex for output purposes
+    real, dimension(MDC,MSC,MTRNP), intent(inout) :: trac0 ! explicit transport budget
+    real, dimension(MDC,MSC,MTRNP), intent(inout) :: trac1 ! implicit transport budget
 !
 !   Local variables
 !
     integer       :: id       ! loop counter over direction bins
-    integer       :: iddum    ! counter in directional space for considered sweep
+    integer       :: nseg, seg, first(2), last(2), ndisp
     integer, save :: ient = 0 ! number of entries in this subroutine
     integer       :: is       ! loop counter over frequency bins
     integer       :: iv1      ! first index in computational stencil
@@ -93,6 +93,7 @@ subroutine SwanTranspX ( amat   , rhs  , ac2   , ac1   , cax   , cay   , &
     real          :: fac1     ! auxiliary factor
     real          :: fac2     ! another auxiliary factor
     real          :: rsum     ! contributions to the right-hand side
+    logical       :: want_genr, want_reds, want_tran, want_rads
 !
 !   Structure
 !
@@ -101,6 +102,8 @@ subroutine SwanTranspX ( amat   , rhs  , ac2   , ac1   , cax   , cay   , &
 !   Source text
 !
     if (ltrace) call strace (ient,'SwanTranspX')
+    want_tran = .false.
+    if (LADDS) call BUDGET_USE(ndisp, want_genr, want_reds, want_tran, want_rads)
     !
     iv1 = vs(1)
     iv2 = vs(2)
@@ -120,10 +123,9 @@ subroutine SwanTranspX ( amat   , rhs  , ac2   , ac1   , cax   , cay   , &
     !
     do is = isslow, isstop
        !
-       do iddum = idcmin(is), idcmax(is)
-          id = iddum
-          if (id < 1) id = id + MDC
-          if (id > MDC) id = id - MDC
+       call SWDIRSEG(idcmin(is), idcmax(is), nseg, first, last)
+       do seg = 1, nseg
+        do id = first(seg), last(seg)
           !
           ! compute the contributions based on the lowest order upwind scheme
           !
@@ -131,14 +133,6 @@ subroutine SwanTranspX ( amat   , rhs  , ac2   , ac1   , cax   , cay   , &
           !
           rsum = (rdx(1)*cax(id,is,2) + rdy(1)*cay(id,is,2)*fac1)*obredf(id,is,1)*ac2(id,is,iv2) + &
                  (rdx(2)*cax(id,is,3) + rdy(2)*cay(id,is,3)*fac2)*obredf(id,is,2)*ac2(id,is,iv3)
-          !
-          ! build the system
-          !
-          amat(id,is,1) = amat(id,is,1) + asum
-          rhs (id,is  ) = rhs (id,is  ) + rsum
-          !
-          trac0(id,is,1) = trac0(id,is,1) - rsum
-          trac1(id,is,1) = trac1(id,is,1) + asum
           !
           if ( NSTATC == 1 ) then
              !
@@ -148,14 +142,18 @@ subroutine SwanTranspX ( amat   , rhs  , ac2   , ac1   , cax   , cay   , &
                 acold = ac1(id,is,iv1)
              endif
              !
-             amat(id,is,1) = amat(id,is,1) + RDTIM
-             rhs (id,is  ) = rhs (id,is  ) + acold*RDTIM
-             !
-             trac0(id,is,1) = trac0(id,is,1) - acold*RDTIM
-             trac1(id,is,1) = trac1(id,is,1) + RDTIM
+             asum = asum + RDTIM
+             rsum = rsum + acold*RDTIM
              !
           endif
+          amat(id,is,1) = asum
+          rhs(id,is) = rsum
+          if (want_tran) then
+             trac0(id,is,1) = -rsum
+             trac1(id,is,1) = asum
+          endif
           !
+       enddo
        enddo
        !
     enddo

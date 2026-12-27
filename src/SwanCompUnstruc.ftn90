@@ -289,6 +289,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     logical                               :: fguess    ! indicate whether first guess need to be applied or not
     logical                               :: lpredt    ! indicate whether action density in first iteration need to be estimated or not
     logical                               :: underflow_was_gradual
+    logical                               :: exact_sector, vert_disp_done, vert_any_updated
     !
     logical, dimension(:,:), allocatable  :: anybin    ! true if bin is active in considered sweep
     logical, dimension(:,:), allocatable  :: anyblk    ! true if bin is blocked by a counter current based on a CFL criterion
@@ -456,6 +457,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     !$omp private(tid, ivlow, ivup, iter, kvert) &
     !$omp private(ivert, jc, k, j, icell, n, v, vu, swpnr, swpdir, sdir, rdx, rdy, lpredt, vb, ve, iface, link, inocnt, thmin, thmax, th1, th2) &
     !$omp private(iddlow, iddtop, idtot, isslow, isstop, istot) &
+    !$omp private(exact_sector, vert_disp_done, vert_any_updated) &
     !$omp private(abrbot, kmespc, idwmin, idwmax, hs, etot, qbloc, ufric, fpm, thetaw, hm, wind10, smebrk, kteta) &
     !$omp private(dhdx, dhdy, dkdx, dkdy) &
     !$omp private(underflow_was_gradual) &
@@ -499,10 +501,14 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     allocate(  amat(MDC,MSC,5))
     allocate(   rhs(MDC,MSC  ))
     allocate(ac2old(MDC,MSC  ))
+    amat = 0.
+    rhs = 0.
     !
     allocate(anywnd(MDC))
     allocate(obredf(MDC,MSC,2))
     allocate(reflso(MDC,MSC))
+    obredf = 1.
+    reflso = 0.
     allocate( alimw(MDC,MSC))
     allocate( groww(MDC,MSC))
     allocate(anyblk(MDC,MSC))
@@ -515,11 +521,16 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
     allocate( redc1(MDC,MSC,MREDS))
     disc0 = 0.
     disc1 = 0.
+    genc0 = 0.
+    genc1 = 0.
     redc0 = 0.
     redc1 = 0.
     allocate( trac0(MDC,MSC,MTRNP))
     allocate( trac1(MDC,MSC,MTRNP))
     allocate(leakcf(MDC,MSC      ))
+    trac0 = 0.
+    trac1 = 0.
+    leakcf = 0.
     !
     allocate(dkdx(MSC))
     allocate(dkdy(MSC))
@@ -696,47 +707,47 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
        !
        ! some initializations
        !
-       if ( IQUAD  > 2 ) memnl4(1:MDC,1:MSC,1:nverts) = 0.
-       if ( IBRAG == 3 ) membrg(1:MDC,1:MSC,1:nverts) = 0.
-       if ( IQCM   > 0 ) memqcm(1:MDC,1:MSC,1:nverts) = 0.
-       if ( IWIND == 8 ) memsina(1:MDC,1:MSC,1:nverts) = 0.
-       if ( IWIND == 8 ) memsinb(1:MDC,1:MSC,1:nverts) = 0.
-       if ( ISURF > 0 .and. IGEN == 4 ) memqcb(1:MDC,1:MSC,1:nverts) = 0.
-       if ( ITRIAD > 0 &
-            .or. ISURF == 7 &
-                       ) then
-          compda(1:nverts,JURSEL) = 0.
-          compda(1:nverts,JBIPH ) = 0.
-       endif
-       !
-       compda(1:nverts,JDISS) = 0.
-       compda(1:nverts,JLEAK) = 0.
-       compda(1:nverts,JDSXB) = 0.
-       compda(1:nverts,JDSXS) = 0.
-       compda(1:nverts,JDSXW) = 0.
-       compda(1:nverts,JDSXM) = 0.
-       compda(1:nverts,JDSXI) = 0.
-       compda(1:nverts,JDSXV) = 0.
-       compda(1:nverts,JDSXT) = 0.
-       compda(1:nverts,JDSXL) = 0.
-       compda(1:nverts,JGENR) = 0.
-       compda(1:nverts,JGSXW) = 0.
-       compda(1:nverts,JREDS) = 0.
-       compda(1:nverts,JRSXQ) = 0.
-       compda(1:nverts,JRSXT) = 0.
-       compda(1:nverts,JRSXB) = 0.
-       compda(1:nverts,JRSXC) = 0.
-       compda(1:nverts,JTRAN) = 0.
-       compda(1:nverts,JTSXG) = 0.
-       compda(1:nverts,JTSXT) = 0.
-       compda(1:nverts,JTSXS) = 0.
-       compda(1:nverts,JRADS) = 0.
-       compda(1:nverts,JQB  ) = 0.
+       !$omp do schedule(static)
+       do kvert = 1, nverts
+          if ( IQUAD  > 2 ) memnl4(:,:,kvert) = 0.
+          if ( IBRAG == 3 ) membrg(:,:,kvert) = 0.
+          if ( IQCM   > 0 ) memqcm(:,:,kvert) = 0.
+          if ( IWIND == 8 ) then
+             memsina(:,:,kvert) = 0.
+             memsinb(:,:,kvert) = 0.
+          endif
+          if ( ISURF > 0 .and. IGEN == 4 ) memqcb(:,:,kvert) = 0.
+          if ( ITRIAD > 0 .or. ISURF == 7 ) then
+             compda(kvert,JURSEL) = 0.
+             compda(kvert,JBIPH ) = 0.
+          endif
+          compda(kvert,JDISS) = 0.
+          compda(kvert,JLEAK) = 0.
+          compda(kvert,JDSXB) = 0.
+          compda(kvert,JDSXS) = 0.
+          compda(kvert,JDSXW) = 0.
+          compda(kvert,JDSXM) = 0.
+          compda(kvert,JDSXI) = 0.
+          compda(kvert,JDSXV) = 0.
+          compda(kvert,JDSXT) = 0.
+          compda(kvert,JDSXL) = 0.
+          compda(kvert,JGENR) = 0.
+          compda(kvert,JGSXW) = 0.
+          compda(kvert,JREDS) = 0.
+          compda(kvert,JRSXQ) = 0.
+          compda(kvert,JRSXT) = 0.
+          compda(kvert,JRSXB) = 0.
+          compda(kvert,JRSXC) = 0.
+          compda(kvert,JTRAN) = 0.
+          compda(kvert,JTSXG) = 0.
+          compda(kvert,JTSXT) = 0.
+          compda(kvert,JTSXS) = 0.
+          compda(kvert,JRADS) = 0.
+          compda(kvert,JQB  ) = 0.
+       enddo
+       !$omp end do
        !
        inocnt = 0
-       !
-       ! synchronize threads
-       !$omp barrier
        !
        !$omp master
        inocnv = 0
@@ -897,6 +908,8 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                    call SwanGradVel ( compda(1,JDP2), compda(1,JVX2), compda(1,JVY2), duxdx, duxdy, duydx, duydy, ivert )
                    !
                 endif
+                vert_disp_done = .false.
+                vert_any_updated = any(vert(ivert)%updated(1:vert(ivert)%noc) /= 0)
                 !
                 celloop: do jc = 1, vert(ivert)%noc
                    !
@@ -923,21 +936,6 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                    vs(3) = vu(2)
                    !
                    KCGRD = vs    ! to be used in some original SWAN routines
-                   !
-                   swpnr = 0                                              ! this trick assures to calculate Ursell number and
-                   if ( all(mask=vert(ivert)%updated(:)==0) ) swpnr = 1   ! quadruplets only once in each vertex during an iteration
-                   !
-                   ! compute wavenumber and group velocity in points of stencil
-                   !
-!TIMG                   call SWTSTA(110)
-                   call SwanDispParm ( kwave, cgo, dmw, compda(1,JDP2), compda(1,JMUDL2), spcsig )
-!TIMG                   call SWTSTO(110)
-                   !
-                   ! compute wave transport velocities in points of stencil for all directions
-                   !
-!TIMG                   call SWTSTA(111)
-                   call SwanPropvelX ( cax, cay, compda(1,JVX2), compda(1,JVY2), cgo, spcdir(1,2), spcdir(1,3) )
-!TIMG                   call SWTSTO(111)
                    !
                    ! get local contravariant base vectors and their directions at present vertex
                    !
@@ -998,16 +996,31 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                    if ( ( thmin < th1 .and. thmax < th1 ) .or. &
                         ( thmin > th2 .and. thmax > th2 )      ) cycle celloop
                    !
+                   ! Dispersion and velocities at the vertex do not change
+                   ! between its cells.
+                   !
+                   if ( .not.vert_disp_done ) then
+                      call SwanDispParm ( kwave, cgo, dmw, compda(1,JDP2), compda(1,JMUDL2), spcsig, 1, 1 )
+                      call SwanPropvelX ( cax, cay, compda(1,JVX2), compda(1,JVY2), cgo, &
+                                          spcdir(1,2), spcdir(1,3), 1, 1, MSC, 1, MDC )
+                      vert_disp_done = .true.
+                   endif
+                   !
                    ! compute spectral directions for the considered sweep in present vertex
                    !
 !TIMG                   call SWTSTA(112)
                    call SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
                                        iddlow, iddtop, idtot , isslow, isstop, &
                                        istot , cax   , cay   , rdx   , rdy   , &
-                                       spcsig)
+                                       spcsig, exact_sector)
 !TIMG                   call SWTSTO(112)
                    !
                    if ( idtot > 0 ) then
+                      swpnr = 0
+                      if ( .not.vert_any_updated ) swpnr = 1
+                      call SwanDispParm ( kwave, cgo, dmw, compda(1,JDP2), compda(1,JMUDL2), spcsig, 2, ICMAX )
+                      call SwanPropvelX ( cax, cay, compda(1,JVX2), compda(1,JVY2), cgo, &
+                                          spcdir(1,2), spcdir(1,3), 2, ICMAX, isstop, iddlow, iddtop )
                       !
                       ! compute propagation velocities in spectral space for the considered sweep in present vertex
                       !
@@ -1053,11 +1066,10 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                       !
                       ! compute transmission and/or reflection if obstacle is present in computational stencil
                       !
-                      obredf = 1.
-                      reflso = 0.
-                      !
 !TIMG                      call SWTSTA(136)
                       if ( NUMOBS > 0 ) then
+                         obredf = 1.
+                         reflso = 0.
                          !
                          ! determine obstacle for the link(s) in the computational stencil
                          ! Alias face obstacles without copying their data.
@@ -1107,7 +1119,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                                           anybin, rdx   , rdy   , spcsig, spcdir, &
                                           obredf, idcmin, idcmax, iscmin, iscmax, &
                                           iddlow, iddtop, isslow, isstop, anyblk, &
-                                          trac0 , trac1 )
+                                          trac0 , trac1, exact_sector )
 !TIMG                      call SWTSTO(118)
                       !
                       ! compute the source part of the action balance equation
@@ -1324,7 +1336,8 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                          ! limit the change of the spectrum
                          !
 !TIMG                         call SWTSTA(122)
-                         if ( PNUMS(20) < 100. ) call PHILIM ( ac2, ac2old, cgo, kwave, spcsig, anybin, islmin, nflim, qbloc )
+                         if ( PNUMS(20) < 100. ) call PHILIM ( ac2, ac2old, cgo, kwave, spcsig, anybin, &
+                                                                islmin, nflim, qbloc, idcmin, idcmax, exact_sector )
 !TIMG                         call SWTSTO(122)
                          !
                          ! reduce the computed energy density if the value is larger then the limit value
@@ -1345,6 +1358,7 @@ subroutine SwanCompUnstruc ( ac2, ac1, compda, spcsig, spcdir, xytst, cross, it 
                    ! tag updated vertex in present cell
                    !
                    vert(ivert)%updated(jc) = icell
+                   vert_any_updated = .true.
                    !
                 enddo celloop
                 !

@@ -1,7 +1,7 @@
 subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
                           iddlow, iddtop, idtot , isslow, isstop, &
                           istot , cax   , cay   , rdx   , rdy   , &
-                          spcsig)
+                          spcsig, exact_sector)
 !
 !   --|-----------------------------------------------------------|--
 !     | Delft University of Technology                            |
@@ -101,6 +101,7 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
     real, dimension(MSC), intent(in)           :: spcsig ! relative frequency bins
     !
     logical, dimension(MDC,MSC), intent(out)   :: anybin ! true if bin is active in considered sweep
+    logical, intent(out)                       :: exact_sector
 !
 !   Local variables
 !
@@ -111,6 +112,7 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
     integer       :: idsum    ! total active bins in directional space for given frequency bin
     integer, save :: ient = 0 ! number of entries in this subroutine
     integer       :: is       ! loop counter over frequency bins
+    integer       :: nlow     ! number of lower sector boundaries
     integer       :: isclow   ! minimum counter in frequency space for given directional bin
     integer       :: ischgh   ! maximum counter in frequency space for given directional bin
     !
@@ -144,10 +146,18 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
     !
     iscmin = 1
     iscmax = 1
+    exact_sector = .true.
     !
     ! loop over all frequency bins
     !
     do is = 1, MSC
+       if ( is > 1 .and. ICUR == 0 ) then
+          anybin(:,is) = anybin(:,1)
+          if ( idsum > 0 ) isstop = is
+          idcmin(is) = idcmin(1)
+          idcmax(is) = idcmax(1)
+          cycle
+       endif
        !
        ! determine which bin belongs to considered sweep for propagation
        !
@@ -193,6 +203,7 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
        !
        idclow = 0
        idchgh = 0
+       nlow = 0
        !
        do id = 1, MDC
           !
@@ -231,7 +242,10 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
              !
           endif
           !
-          if ( lowbin ) idclow = id
+          if ( lowbin ) then
+             idclow = id
+             nlow = nlow + 1
+          endif
           if ( hghbin ) idchgh = id
           !
        enddo
@@ -251,6 +265,7 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
           if ( idclow > idchgh ) idclow = idclow - MDC
           idcmin(is) = idclow
           idcmax(is) = idchgh
+          if ( nlow /= 1 .or. idchgh-idclow+1 /= idsum ) exact_sector = .false.
           !
        endif
        !
@@ -289,6 +304,7 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
        endif
        !
        idtot = 0
+       exact_sector = .false.
        !
     endif
     !
@@ -341,15 +357,23 @@ subroutine SwanSweepSel ( idcmin, idcmax, anybin, iscmin, iscmax, &
        !
        lowbin = .false.
        !
-       do is = 1, MSC
-          if ( anybin(id,is) ) then
-             if ( .not.lowbin ) then
-                isclow = is
-                lowbin = .true.
-             endif
-             ischgh = is
+       if ( ICUR == 0 ) then
+          if ( anybin(id,1) ) then
+             isclow = 1
+             ischgh = MSC
+             lowbin = .true.
           endif
-       enddo
+       else
+          do is = 1, MSC
+             if ( anybin(id,is) ) then
+                if ( .not.lowbin ) then
+                   isclow = is
+                   lowbin = .true.
+                endif
+                ischgh = is
+             endif
+          enddo
+       endif
        !
        ! set minimum and maximum counters in frequency space for considered sweep
        !
