@@ -1,8 +1,11 @@
 program test_sweep_optimizations
-    use swcomm3, only: mdc, msc, mcgrd, icmax, kcgrd, ixcgrd, iycgrd, icur, idiffr
+    use swcomm3, only: mdc, msc, mcgrd, icmax, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
+                       grav, depmin, imud, pmud
+    use swcomm2, only: varmud
     use swcomm4, only: testfl
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
+    use m_propcache, only: prop_cache_reset, prop_cache_valid
     implicit none
 
     integer, parameter :: ndir = 8, nfreq = 4, nstencil = 7, npoints = 8
@@ -11,6 +14,9 @@ program test_sweep_optimizations
     real :: cax(ndir,nfreq,nstencil), cay(ndir,nfreq,nstencil)
     real :: oldx(ndir,nfreq,nstencil), oldy(ndir,nfreq,nstencil)
     real :: cgo(nfreq,nstencil), ecos(ndir), esin(ndir), ux(npoints), uy(npoints)
+    real :: depth(npoints), mud(npoints), sigma(nfreq)
+    real :: wave(nfreq,nstencil), direct_wave(nfreq,nstencil)
+    real :: direct_cgo(nfreq,nstencil), dmw(nfreq,nstencil), direct_dmw(nfreq,nstencil)
     integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point
 
     mdc = ndir
@@ -91,6 +97,44 @@ program test_sweep_optimizations
     call sproxy(cax, cay, cgo, ecos, esin, ux, uy, 1, .false.)
     if (any(cax /= oldx) .or. any(cay /= oldy)) &
         error stop 'SPROXY diagnostic points were not computed'
+
+    grav = 9.81
+    depmin = 0.05
+    imud = 0
+    varmud = .false.
+    testfl = .false.
+    sigma = [0.4, 0.6, 0.9, 1.2]
+    depth = [0.0, 0.01, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+    mud = 0.0
+    direct_dmw = -99.0
+    call prop_cache_reset()
+    call swapar(depth, mud, direct_wave, direct_cgo, direct_dmw, sigma)
+    call swapre(npoints, depth, mud, sigma)
+    if (.not. prop_cache_valid) error stop 'dispersion cache was not prepared'
+    dmw = -99.0
+    call swapar(depth, mud, wave, cgo, dmw, sigma)
+    if (any(wave /= direct_wave) .or. any(cgo /= direct_cgo) .or. any(dmw /= direct_dmw)) &
+        error stop 'cached dispersion differs from direct calculation'
+    call prop_cache_reset()
+    if (prop_cache_valid) error stop 'dispersion cache was not reset'
+    depth(3) = 3.0
+    call swapre(npoints, depth, mud, sigma)
+    call swapar(depth, mud, wave, cgo, dmw, sigma)
+    if (all(wave(:,2) == direct_wave(:,2))) error stop 'dispersion cache retained old depth'
+    call prop_cache_reset()
+
+    imud = 1
+    varmud = .true.
+    pmud(1:5) = [0.2, 1200.0, 0.01, 1025.0, 1.e-6]
+    mud = [0.0, 0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5]
+    direct_dmw = -99.0
+    call swapar(depth, mud, direct_wave, direct_cgo, direct_dmw, sigma)
+    call swapre(npoints, depth, mud, sigma)
+    dmw = -99.0
+    call swapar(depth, mud, wave, cgo, dmw, sigma)
+    if (any(wave /= direct_wave) .or. any(cgo /= direct_cgo) .or. any(dmw /= direct_dmw)) &
+        error stop 'cached muddy dispersion differs from direct calculation'
+    call prop_cache_reset()
     close(printf)
     print *, 'Sweep optimization regression passed'
 end program test_sweep_optimizations

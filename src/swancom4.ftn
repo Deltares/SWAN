@@ -1126,7 +1126,9 @@
       DO I = 1, ISSTOP
         SIGPI = SPCSIG(I) * JACOBI                                        30.72
         DO J = IDCMIN(I), IDCMAX(I)
-          ID = MOD ( J - 1 + MDC , MDC ) + 1
+          ID = J
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           SFNL(I,ID) =   - 2. * ( SA1(I,J) + SA2(I,J) )
      &        + AWG1 * ( SA1(I-ISP1,J-IDP1) + SA2(I-ISP1,J+IDP1) )
      &        + AWG2 * ( SA1(I-ISP1,J-IDP ) + SA2(I-ISP1,J+IDP ) )
@@ -1584,7 +1586,9 @@
 !
       DO I = 1, ISSTOP
         DO J = IDCMIN(I), IDCMAX(I)
-          ID = MOD ( J - 1 + MDC , MDC ) + 1
+          ID = J
+          IF (ID.LT.1) ID = ID + MDC
+          IF (ID.GT.MDC) ID = ID - MDC
           SFNL(I,ID) =   - 2. * ( SA1(I,J) + SA2(I,J) )
      &        + AWG1 * ( SA1(I-ISP1,J-IDP1) + SA2(I-ISP1,J+IDP1) )
      &        + AWG2 * ( SA1(I-ISP1,J-IDP ) + SA2(I-ISP1,J+IDP ) )

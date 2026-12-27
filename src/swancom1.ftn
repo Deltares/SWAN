@@ -66,6 +66,7 @@
       USE m_xnldata                                                       40.41
       USE m_fileio                                                        40.41
       USE M_OBSTA
+      USE M_PROPCACHE, ONLY: PROP_CACHE_RESET
       USE, INTRINSIC :: IEEE_ARITHMETIC, ONLY:
      &     IEEE_SUPPORT_UNDERFLOW_CONTROL, IEEE_GET_UNDERFLOW_MODE,
      &     IEEE_SET_UNDERFLOW_MODE
@@ -908,9 +909,9 @@
 
       INTEGER, ALLOCATABLE :: ISLMIN(:), NFLIM(:), NRSCAL(:)              40.23
 
-!MPI      REAL, ALLOCATABLE :: AC2LOC(:)                                      40.30
-!MPI      INTEGER, ALLOCATABLE :: EXCHPTS(:)
-!MPI      INTEGER :: NEXCH, INBEX, ISTEX, KEX
+!MPI!COH      REAL, ALLOCATABLE :: AC2LOC(:)
+!MPI!COH      INTEGER, ALLOCATABLE :: EXCHPTS(:)
+!MPI!COH      INTEGER :: NEXCH, INBEX, ISTEX, KEX
 
 !     Add variables for OMP thread parameters.                            40.31
 !$    INTEGER, EXTERNAL :: OMP_GET_NUM_THREADS, OMP_GET_THREAD_NUM        40.31
@@ -1125,16 +1126,16 @@
 !     *** Lock array for thread management                                40.22
 !$    ALLOCATE(LLOCK(MXC,MYC))                                            40.31 40.22
 
-!MPI      ALLOCATE(AC2LOC(MCGRD))                                             40.30
-!MPI      NEXCH = 0
-!MPI      IF (PARLL) THEN
-!MPI         DO INBEX = 1, IBLKAD(1)
-!MPI            ISTEX = IBLKAD(3*INBEX+1)
-!MPI            NEXCH = NEXCH + 2*IBLKAD(ISTEX)
-!MPI         END DO
-!MPI      END IF
-!MPI      ALLOCATE(EXCHPTS(NEXCH))
-!MPI      IF (PARLL) CALL SWEXPT(KGRPNT, EXCHPTS)
+!MPI!COH      ALLOCATE(AC2LOC(MCGRD))
+!MPI!COH      NEXCH = 0
+!MPI!COH      IF (PARLL) THEN
+!MPI!COH         DO INBEX = 1, IBLKAD(1)
+!MPI!COH            ISTEX = IBLKAD(3*INBEX+1)
+!MPI!COH            NEXCH = NEXCH + 2*IBLKAD(ISTEX)
+!MPI!COH         END DO
+!MPI!COH      END IF
+!MPI!COH      ALLOCATE(EXCHPTS(NEXCH))
+!MPI!COH      IF (PARLL) CALL SWEXPT(KGRPNT, EXCHPTS)
 !MPI
       ALLOCATE(SWTSDA(MDC,MSC,NPTSTA,MTSVAR))                             40.31
       SWTSDA = 0.                                                         40.41
@@ -1182,6 +1183,11 @@
 !     Begin parallel region.                                              40.22
 !----------------------------------------------------------------------   40.22
 
+      CALL PROP_CACHE_RESET()
+      IF (.NOT.DYNDEP .AND. LSETUP.EQ.0 .AND.
+     &    (NSTATC.EQ.0 .OR. IMUD.NE.1))
+     &   CALL SWAPRE(MCGRD, COMPDA(1,JDP2), COMPDA(1,JMUDL2), SPCSIG)
+!
 !$OMP PARALLEL DEFAULT(SHARED)                                            40.22
 !$OMP+PRIVATE(ITER, SWPDIR, IX, IY, II, IJ, IK)                           40.41 40.22
 !$OMP+PRIVATE(CAX, CAY, CAX1, CAY1, CAS, CAD, CGO, KWAVE, DMW)            40.59 40.22
@@ -2102,20 +2108,21 @@
 !JAC            IF ( ISWP.EQ.3 ) THEN                                         40.30
 !JAC!TIMG               CALL SWTSTA(213)                                           40.30
 !JAC!MPI               IF (PARLL) THEN
-!JAC!MPI                  DO ID = 1, MDC
-!JAC!MPI                     DO IS = 1, MSC
-!JAC!MPI                        DO KEX = 1, NEXCH
-!JAC!MPI                           AC2LOC(EXCHPTS(KEX)) =
-!JAC!MPI     &                          AC2(ID,IS,EXCHPTS(KEX))
-!JAC!MPI                        END DO
-!JAC!MPI                        CALL SWEXCHG(AC2LOC, 0, KGRPNT)
-!JAC!MPI                        IF (STPNOW()) RETURN
-!JAC!MPI                        DO KEX = 1, NEXCH
-!JAC!MPI                           AC2(ID,IS,EXCHPTS(KEX)) =
-!JAC!MPI     &                          AC2LOC(EXCHPTS(KEX))
-!JAC!MPI                        END DO
-!JAC!MPI                     END DO
-!JAC!MPI                  END DO
+!JAC!MPI!NCOH                  CALL SWEXAC(AC2,KGRPNT)
+!JAC!MPI!COH                  DO ID = 1, MDC
+!JAC!MPI!COH                     DO IS = 1, MSC
+!JAC!MPI!COH                        DO KEX = 1, NEXCH
+!JAC!MPI!COH                           AC2LOC(EXCHPTS(KEX)) =
+!JAC!MPI!COH     &                          AC2(ID,IS,EXCHPTS(KEX))
+!JAC!MPI!COH                        END DO
+!JAC!MPI!COH                        CALL SWEXCHG(AC2LOC, 0, KGRPNT)
+!JAC!MPI!COH                        IF (STPNOW()) RETURN
+!JAC!MPI!COH                        DO KEX = 1, NEXCH
+!JAC!MPI!COH                           AC2(ID,IS,EXCHPTS(KEX)) =
+!JAC!MPI!COH     &                          AC2LOC(EXCHPTS(KEX))
+!JAC!MPI!COH                        END DO
+!JAC!MPI!COH                     END DO
+!JAC!MPI!COH                  END DO
 !JAC!MPI               END IF
 !JAC               CALL SWSYNC                                                40.30
 !JAC!MPI               IF (STPNOW()) RETURN                                       40.30
@@ -2133,19 +2140,20 @@
 !WFR!MPI!
 !WFR!TIMG!MPI           CALL SWTSTA(213)                                               40.31
 !WFR!MPI           IF (PARLL) THEN
-!WFR!MPI              DO ID = 1, MDC
-!WFR!MPI                 DO IS = 1, MSC
-!WFR!MPI                    DO KEX = 1, NEXCH
-!WFR!MPI                       AC2LOC(EXCHPTS(KEX)) =
-!WFR!MPI     &                    AC2(ID,IS,EXCHPTS(KEX))
-!WFR!MPI                    END DO
-!WFR!MPI                    CALL SWEXCHG(AC2LOC, KGRPNT)
-!WFR!MPI                    DO KEX = 1, NEXCH
-!WFR!MPI                       AC2(ID,IS,EXCHPTS(KEX)) =
-!WFR!MPI     &                    AC2LOC(EXCHPTS(KEX))
-!WFR!MPI                    END DO
-!WFR!MPI                 END DO
-!WFR!MPI              END DO
+!WFR!MPI!NCOH              CALL SWEXAC(AC2,KGRPNT)
+!WFR!MPI!COH              DO ID = 1, MDC
+!WFR!MPI!COH                 DO IS = 1, MSC
+!WFR!MPI!COH                    DO KEX = 1, NEXCH
+!WFR!MPI!COH                       AC2LOC(EXCHPTS(KEX)) =
+!WFR!MPI!COH     &                    AC2(ID,IS,EXCHPTS(KEX))
+!WFR!MPI!COH                    END DO
+!WFR!MPI!COH                    CALL SWEXCHG(AC2LOC, KGRPNT)
+!WFR!MPI!COH                    DO KEX = 1, NEXCH
+!WFR!MPI!COH                       AC2(ID,IS,EXCHPTS(KEX)) =
+!WFR!MPI!COH     &                    AC2LOC(EXCHPTS(KEX))
+!WFR!MPI!COH                    END DO
+!WFR!MPI!COH                 END DO
+!WFR!MPI!COH              END DO
 !WFR!MPI           END IF
 !WFR!TIMG!MPI           CALL SWTSTO(213)                                               40.31
 !WFR!MPI           IF (STPNOW()) RETURN                                           40.31
@@ -2457,6 +2465,7 @@
 !     End parallel region.                                                40.22
 !----------------------------------------------------------------------   40.22
 !$OMP END PARALLEL                                                        40.22
+      CALL PROP_CACHE_RESET()
 !
 !     Print message when the solver did not converge in setup calculation
 !
@@ -2512,8 +2521,8 @@
       DEALLOCATE(MEMSINA)                                                 40.88
       DEALLOCATE(MEMSINB)                                                 40.88
 !$    DEALLOCATE(LLOCK)                                                   40.22
-!MPI      DEALLOCATE(AC2LOC)                                                  40.30
-!MPI      DEALLOCATE(EXCHPTS)
+!MPI!COH      DEALLOCATE(AC2LOC)
+!MPI!COH      DEALLOCATE(EXCHPTS)
       DEALLOCATE(SWTSDA)                                                  40.31
 !TIMG      CALL SWTSTO(101)                                                    40.23
 !----------------------------------------------------------------------   40.22
@@ -2599,6 +2608,7 @@
       USE M_PARALL                                                        40.31
       USE M_SNL3                                                          42.01
       USE M_OBSTA
+      USE M_PROPCACHE, ONLY: PROP_CACHE_VALID
 !
       IMPLICIT NONE
 !
@@ -3013,6 +3023,7 @@
 !
       LOGICAL  INSIDE                                                     33.09
       LOGICAL  LPREDT
+      LOGICAL  SL_SAME_LEVELS
 !
       INTEGER :: XYTST(2*NPTST) ,IDCMIN(MSC)                              40.22
       INTEGER :: IDCMAX(MSC)    ,ISCMIN(MDC)    ,ISCMAX(MDC)
@@ -3369,7 +3380,11 @@
       IF (KCGRD(2) .LE. 1) RETURN                                         30.70
       IF (.NOT.ONED .AND. (KCGRD(3).LE.1)) RETURN                         30.70
 !
-      IF (PROPSL.EQ.3 .AND. NSTATC.GT.0) THEN                             33.08
+      SL_SAME_LEVELS = PROPSL.EQ.3 .AND. NSTATC.GT.0 .AND.
+     &                 PROP_CACHE_VALID .AND. ICUR.EQ.0 .AND.
+     &                 .NOT.TESTFL
+      IF (PROPSL.EQ.3 .AND. NSTATC.GT.0 .AND.
+     &    .NOT.SL_SAME_LEVELS) THEN
 
 !         calculate propagation velocities for old time level             40.13
 !         (needed for S&L scheme nonstationary)                           40.13
@@ -3421,7 +3436,7 @@
       CALL SPROXY (CAX            ,
      &             CAY            ,CGO            ,SPCDIR(1,2)    ,
      &             SPCDIR(1,3)    ,COMPDA(1,JVX2) ,COMPDA(1,JVY2) ,
-     &             SWPDIR, .FALSE.
+     &             SWPDIR, SL_SAME_LEVELS
      &                                                            )
 !TIMG      CALL SWTSTO(111)                                                    40.23
 !
@@ -3572,13 +3587,8 @@
 !         *** in the stencil (between the three point on the stencil)    ***
 !         *** REFLSO(:,:) contains the contribution to the source term   ***
 !
-          DO IDC = 1, MDC
-            DO ISC = 1, MSC
-              OBREDF(IDC,ISC,1) = 1.                                      40.00
-              OBREDF(IDC,ISC,2) = 1.                                      40.00
-              REFLSO(IDC,ISC  ) = 0.
-            ENDDO
-          ENDDO
+          OBREDF = 1.
+          REFLSO = 0.
 !
           IF (SWPDIR .EQ. 1 ) THEN
              LINK(1)%PTR => CROSS(1,KCGRD(1))%PTR
@@ -3684,6 +3694,22 @@
 !       *** compute transport of action and fill the matrix ***
 !
 !TIMG        CALL SWTSTA(118)                                                  40.23
+        IF (SL_SAME_LEVELS) THEN
+        CALL ACTION (IDCMIN      ,IDCMAX            ,SPCSIG            ,
+     &         AC2               ,CAX               ,CAY               ,
+     &         CAS               ,CAD               ,SWMATR(1,1,JMATL) ,
+     &         SWMATR(1,1,JMATD) ,SWMATR(1,1,JMATU) ,SWMATR(1,1,JMATR) ,
+     &         SWMATR(1,1,JMAT5) ,SWMATR(1,1,JMAT6) ,ISCMIN            ,
+     &         ISCMAX            ,IDDLOW            ,IDDTOP            ,
+     &         ISSTOP            ,LSWMAT(1,1,JABLK) ,LSWMAT(1,1,JABIN) ,
+     &         SWMATR(1,1,JLEK1) ,AC1               ,DYNDEP            ,
+     &         RDX               ,RDY               ,SWPDIR            ,
+     &         IX                ,IY                ,KSX               ,
+     &         KSY               ,XCGRID            ,YCGRID            ,
+     &         ITER              ,KGRPNT            ,OBREDF            ,
+     &         CAX               ,CAY               ,SPCDIR            ,
+     &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1) )
+        ELSE
         CALL ACTION (IDCMIN      ,IDCMAX            ,SPCSIG            ,  33.09
      &         AC2               ,CAX               ,CAY               ,
      &         CAS               ,CAD               ,SWMATR(1,1,JMATL) ,
@@ -3701,6 +3727,7 @@
      &         CAX1              ,CAY1              ,SPCDIR            ,  33.08
      &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1)    40.85 33.08
      &                                                                 )
+        ENDIF
 !TIMG        CALL SWTSTO(118)                                                  40.23
 !
 !       matrix is computed now; updating action densities starts
@@ -5464,11 +5491,7 @@
 !
 !     set leak coefficient at 0
 !
-      DO ISC = 1, MSC
-        DO IDC = 1, MDC
-          LEAKC1(IDC,ISC) = 0.
-        ENDDO
-      ENDDO
+      LEAKC1 = 0.
 !
 !     *** set all transport coeff at 0 ***
 !
@@ -6317,14 +6340,13 @@
       IF ( ICUR.EQ.1 .OR. .NOT.FULCIR ) THEN                              40.41
          DO IS = 1, MSC
            DO ID = 1, MDC
-             IF ( .NOT. ANYBIN(ID,IS) ) THEN
-               IMATLA(ID,IS) = 0.
-               IMATDA(ID,IS) = 1.
-               IMATUA(ID,IS) = 0.
-               IMATRA(ID,IS) = AC2(ID,IS,KCGRD(1))                        30.21
-               IMAT5L(ID,IS) = 0.
-               IMAT6U(ID,IS) = 0.
-             END IF
+             IMATLA(ID,IS) = MERGE(IMATLA(ID,IS),0.,ANYBIN(ID,IS))
+             IMATDA(ID,IS) = MERGE(IMATDA(ID,IS),1.,ANYBIN(ID,IS))
+             IMATUA(ID,IS) = MERGE(IMATUA(ID,IS),0.,ANYBIN(ID,IS))
+             IMATRA(ID,IS) = MERGE(IMATRA(ID,IS),
+     &                              AC2(ID,IS,KCGRD(1)),ANYBIN(ID,IS))
+             IMAT5L(ID,IS) = MERGE(IMAT5L(ID,IS),0.,ANYBIN(ID,IS))
+             IMAT6U(ID,IS) = MERGE(IMAT6U(ID,IS),0.,ANYBIN(ID,IS))
            ENDDO
          ENDDO
       END IF
@@ -8014,8 +8036,8 @@
       IF (NUMOBS.NE.0) THEN                                               40.41
          DO IS = 1, MSC                                                   40.41
             DO ID = 1, MDC                                                40.41
-               IF (ANYBIN(ID,IS))                                         40.41
-     &            IMATRA(ID,IS) = IMATRA(ID,IS) + REFLSO(ID,IS)           40.41
+               IMATRA(ID,IS) = MERGE(IMATRA(ID,IS)+REFLSO(ID,IS),
+     &                                IMATRA(ID,IS),ANYBIN(ID,IS))
             END DO                                                        40.41
          END DO                                                           40.41
       END IF                                                              40.41

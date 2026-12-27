@@ -53,6 +53,7 @@ subroutine SwanGradDepthorK ( dep2, mudl2, spcsig, dhdx, dhdy, dkdx, dkdy, ivert
     use swcomm4
     use SwanGriddata
     use SwanGridobjects
+    use m_propcache, only: prop_cache_valid, prop_kwave
 !
     implicit none
 !
@@ -272,9 +273,15 @@ subroutine SwanGradDepthorK ( dep2, mudl2, spcsig, dhdx, dhdy, dkdx, dkdy, ivert
           !
           ! compute wave numbers for all frequencies
           !
-          call KSCIP1 (MSC, spcsig, dloc(1), kloc(1,1), arr, arr, arr)
-          call KSCIP1 (MSC, spcsig, dloc(2), kloc(1,2), arr, arr, arr)
-          call KSCIP1 (MSC, spcsig, dloc(3), kloc(1,3), arr, arr, arr)
+          if (prop_cache_valid .and. IMUD /= 1) then
+             kloc(:,1) = prop_kwave(:,v(1))
+             kloc(:,2) = prop_kwave(:,v(2))
+             kloc(:,3) = prop_kwave(:,v(3))
+          else
+             call KSCIP1 (MSC, spcsig, dloc(1), kloc(1,1), arr, arr, arr)
+             call KSCIP1 (MSC, spcsig, dloc(2), kloc(1,2), arr, arr, arr)
+             call KSCIP1 (MSC, spcsig, dloc(3), kloc(1,3), arr, arr, arr)
+          endif
           !
           if ( IMUD == 1 ) then
              !
@@ -319,9 +326,15 @@ subroutine SwanGradDepthorK ( dep2, mudl2, spcsig, dhdx, dhdy, dkdx, dkdy, ivert
           !
           ! compute wave numbers for all frequencies
           !
-          call KSCIP1 (MSC, spcsig, dloc(1), kloc(1,1), arr, arr, arr)
-          call KSCIP1 (MSC, spcsig, dloc(2), kloc(1,2), arr, arr, arr)
-          call KSCIP1 (MSC, spcsig, dloc(3), kloc(1,3), arr, arr, arr)
+          if (prop_cache_valid .and. IMUD /= 1) then
+             kloc(:,1) = prop_kwave(:,v(1))
+             kloc(:,2) = prop_kwave(:,v(2))
+             kloc(:,3) = prop_kwave(:,v(3))
+          else
+             call KSCIP1 (MSC, spcsig, dloc(1), kloc(1,1), arr, arr, arr)
+             call KSCIP1 (MSC, spcsig, dloc(2), kloc(1,2), arr, arr, arr)
+             call KSCIP1 (MSC, spcsig, dloc(3), kloc(1,3), arr, arr, arr)
+          endif
           !
           if ( IMUD == 1 ) then
              !

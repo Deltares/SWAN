@@ -1298,9 +1298,10 @@ CONTAINS
 
     LOGICAL          , INTENT(IN)  ::  VECTOR_TAU, TRUE_U10, TESTFL
 
-    REAL             , ALLOCATABLE  :: AEXP(:)
-    REAL             , ALLOCATABLE  :: UOVERC(:)
-    REAL             , ALLOCATABLE  :: S_IN_RED(:,:)
+!   Keep these allocatable: automatic arrays change IFX numerical results.
+    REAL, ALLOCATABLE :: AEXP(:)
+    REAL, ALLOCATABLE :: UOVERC(:)
+    REAL :: S_IN_RED(SIZE(S_IN,1),SIZE(DF))
 
     INTEGER :: NF,NDIR,IS,IDIR
     LOGICAL :: IS_THIS_A_NAN
@@ -1312,7 +1313,6 @@ CONTAINS
 
     ALLOCATE(UOVERC(NF))
     ALLOCATE(AEXP(NF))
-    ALLOCATE(S_IN_RED(NDIR,NF))
 
     IF(TRUE_U10)THEN
        TEMP2 = WIND10
@@ -1338,7 +1338,8 @@ CONTAINS
        DO IDIR=1,NDIR
           CTHETA=SPCDIR(IDIR,2)
           STHETA=SPCDIR(IDIR,3)
-          TAU_SIN_SCALAR=TAU_SIN_SCALAR+RHOW*GRAV*S_IN_RED(IDIR,IS)*CINV(IS) &
+          IF (.NOT.VECTOR_TAU) &
+             TAU_SIN_SCALAR=TAU_SIN_SCALAR+RHOW*GRAV*S_IN_RED(IDIR,IS)*CINV(IS) &
                          *DF(IS)*DDIR_RAD
           TAU_SIN_X=TAU_SIN_X+RHOW*GRAV*S_IN_RED(IDIR,IS)*CINV(IS)*DF(IS) &
                          *CTHETA*DDIR_RAD
@@ -1370,10 +1371,8 @@ CONTAINS
        STOP
     ENDIF
 
-! Deallocate and return
     DEALLOCATE(UOVERC)
     DEALLOCATE(AEXP)
-    DEALLOCATE(S_IN_RED)
 
   END SUBROUTINE CALC_TAU_TOTAL
 

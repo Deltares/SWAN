@@ -49,6 +49,7 @@ subroutine SwanDispParm ( kwave, cgo, dmw, dep2, mudl2, spcsig )
     use swcomm3
     use SwanGriddata
     use SwanCompdata
+    use m_propcache, only: prop_cache_valid, prop_kwave, prop_cgo, prop_dmw
 !
     implicit none
 !
@@ -85,6 +86,13 @@ subroutine SwanDispParm ( kwave, cgo, dmw, dep2, mudl2, spcsig )
        !
        ivert  = vs(ic)      ! points in computational stencil
        deploc = dep2(ivert)
+       !
+       if (prop_cache_valid) then
+          kwave(:,ic) = prop_kwave(:,ivert)
+          cgo(:,ic) = prop_cgo(:,ivert)
+          if (IMUD == 1 .or. deploc <= DEPMIN) dmw(:,ic) = prop_dmw(:,ivert)
+          cycle
+       endif
        !
        if (VARMUD) then
           dm = mudl2(ivert)

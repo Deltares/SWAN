@@ -50,6 +50,12 @@ The `swan_exchange_points` test checks the MPI exchange-point mapping,
 including multiple neighbours, duplicate addresses, and an empty exchange.
 Run it with `ctest --test-dir <build> -R "^swan_exchange_points$"`.
 
+The `swan_exchange_action` MPI test checks batched spectral exchange on
+three ranks, including overlapping receive points and empty messages.
+The `swan_sweep_optimizations` test also checks cached dispersion against
+direct calculation, including dry points and cache reset.
+It covers both clear-water and variable-mud dispersion.
+
 ## Fortran coding profile and compatibility
 
 The coordinate module uses named kinds, restricted imports, explicit legacy

@@ -480,6 +480,32 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME swan_exchange_points COMMAND swan_exchange_points_test)
 
+    if(USE_MPI)
+        add_executable(swan_exchange_action_test ../tests/test_exchange_action.f90)
+        target_include_directories(swan_exchange_action_test PRIVATE
+            ${SWANMOD_MODULE_DIRECTORY}
+            ${SWANMOD_MODULE_DIRECTORY}/$<CONFIG>
+            ${mpi_module_path})
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            target_link_libraries(swan_exchange_action_test PRIVATE
+                "$<LINK_GROUP:RESCAN,${SWANLIB},swanmod,swanmod_xnl,swanmod_io,swanmod_core,swanmod_base>"
+                netCDF::netcdff)
+        else()
+            target_link_libraries(swan_exchange_action_test PRIVATE ${SWANLIB} swanmod netCDF::netcdff)
+        endif()
+        if(WIN32)
+            target_link_directories(swan_exchange_action_test PRIVATE "${mpi_library_path}")
+            target_link_libraries(swan_exchange_action_test PRIVATE "${mpi_fortran_library}")
+        endif()
+        if(MPIEXEC_EXECUTABLE)
+            add_test(NAME swan_exchange_action COMMAND ${MPIEXEC_EXECUTABLE}
+                ${MPIEXEC_NUMPROC_FLAG} 3 ${MPIEXEC_PREFLAGS}
+                $<TARGET_FILE:swan_exchange_action_test> ${MPIEXEC_POSTFLAGS})
+        else()
+            message(STATUS "MPI launcher not found: swan_exchange_action test not registered")
+        endif()
+    endif()
+
     if(NOT USE_MPI)
         add_executable(swan_abrupt_underflow_test ../tests/test_abrupt_underflow.f90)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

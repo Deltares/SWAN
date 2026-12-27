@@ -4683,6 +4683,8 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_PROPCACHE, ONLY: PROP_CACHE_VALID, PROP_KWAVE,
+     &                       PROP_CGO, PROP_DMW
 !
 !
 !   --|-----------------------------------------------------------|--
@@ -4846,6 +4848,12 @@
       DO IC = 1, ICMAX                                                    40.13
         INDX   = KCGRD(IC)
         DEPLOC = DEP(INDX)
+        IF (PROP_CACHE_VALID) THEN
+           KWAVE(:,IC) = PROP_KWAVE(:,INDX)
+           CGO(:,IC) = PROP_CGO(:,INDX)
+           IF (IMUD.EQ.1 .OR. DEPLOC.LE.DEPMIN)
+     &        DMW(:,IC) = PROP_DMW(:,INDX)
+        ELSE
         IF (VARMUD) THEN
            DM = MUDL(INDX)
         ELSE
@@ -4868,6 +4876,7 @@
      &                    CGO(1,IC), N, ND, DMW(1,IC), DM)                40.59
           ENDIF
         ENDIF
+        ENDIF
 !
         IF ( TESTFL .AND. IC .EQ. 1 .AND. ITEST.GE. 100 ) THEN
           WRITE(PRINTF,6021) DEP(KCGRD(IC))
@@ -4883,6 +4892,45 @@
 !     end of subroutine SWAPAR
       RETURN
       END
+!
+!*******************************************************************
+!
+      SUBROUTINE SWAPRE(NPOINT, DEP, MUDL, SPCSIG)
+      USE SWCOMM2
+      USE SWCOMM3
+      USE M_PROPCACHE
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: NPOINT
+      REAL, INTENT(IN) :: DEP(NPOINT), MUDL(NPOINT), SPCSIG(MSC)
+      INTEGER :: IP, ISTAT
+      REAL :: N(MSC), ND(MSC), DM
+
+      CALL PROP_CACHE_RESET()
+      ALLOCATE(PROP_KWAVE(MSC,NPOINT), PROP_CGO(MSC,NPOINT),
+     &         PROP_DMW(MSC,NPOINT), STAT=ISTAT)
+      IF (ISTAT.NE.0) THEN
+         CALL PROP_CACHE_RESET()
+         CALL MSGERR(4,'Allocation problem in SWAPRE')
+         RETURN
+      ENDIF
+      DO IP = 1, NPOINT
+         IF (DEP(IP).LE.DEPMIN) THEN
+            PROP_KWAVE(:,IP) = -1.
+            PROP_CGO(:,IP) = 0.
+            PROP_DMW(:,IP) = 0.
+         ELSE
+            CALL KSCIP1(MSC,SPCSIG,DEP(IP),PROP_KWAVE(1,IP),
+     &                  PROP_CGO(1,IP),N,ND)
+            IF (IMUD.EQ.1) THEN
+               DM = PMUD(1)
+               IF (VARMUD) DM = MUDL(IP)
+               CALL KSCIP2(MSC,SPCSIG,DEP(IP),PROP_KWAVE(1,IP),
+     &                     PROP_CGO(1,IP),N,ND,PROP_DMW(1,IP),DM)
+            ENDIF
+         ENDIF
+      ENDDO
+      PROP_CACHE_VALID = .TRUE.
+      END SUBROUTINE SWAPRE
 !
 !*******************************************************************
 !
@@ -5067,7 +5115,7 @@
 !
       REAL  ARADSTR, DSDD, SDSDD, S1, ACT1, S2
       REAL  ACT2, S3, ACT3, ACT4, ACT5, ACONTR
-      INTEGER ISC, IDC, IDM, IDP
+      INTEGER ISC, IDC, IDM, IDP, NDISP
 !
       LOGICAL  ANYBIN(MDC,MSC)
       LOGICAL  WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
@@ -5086,6 +5134,12 @@
       AREDIST(1:MREDS) = 0.                                               40.85
       ATRANSP(1:MTRNP) = 0.                                               40.85
       ARADSTR          = 0.                                               40.85
+!     Terms after the last enabled dissipation process remain zero.
+      NDISP = 4
+      IF (IVEG.NE.0)   NDISP = 5
+      IF (ITURBV.NE.0) NDISP = 6
+      IF (IMUD.NE.0)   NDISP = 7
+      IF (IICE.NE.0)   NDISP = MDISP
       DO 100 ISC = 1, MSC
         DSDD  = DDIR * FRINTF * SPCSIG(ISC)
         SDSDD = DSDD * SPCSIG(ISC)
@@ -5097,7 +5151,7 @@
 !
 !           --- compute for each dissipation term                         40.61
 !
-            DO II = 1, MDISP                                              40.67
+            DO II = 1, NDISP                                              40.67
               ACONTR= SDSDD*(DISC0(IDC,ISC,II) + DISC1(IDC,ISC,II)*ACT1)  40.85
               ADISSIP(II) = ADISSIP(II) + ACONTR                          40.85 40.67
               IF (WANT_RADS) ARADSTR = ARADSTR - ACONTR
@@ -5128,8 +5182,10 @@
 !           --- compute for each propagation term
 !
             IF (WANT_TRAN) THEN
-              IDM = MOD ( IDC - 2 + MDC , MDC ) + 1
-              IDP = MOD ( IDC     + MDC , MDC ) + 1
+              IDM = IDC - 1
+              IF (IDM.LT.1) IDM = IDM + MDC
+              IDP = IDC + 1
+              IF (IDP.GT.MDC) IDP = IDP - MDC
               S1 = SPCSIG(ISC)
               IF (ISC.EQ.1) THEN
                 S2 = 0.
