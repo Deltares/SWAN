@@ -56,6 +56,11 @@ structured sweeps with the test-point row-pipeline fallback, for grids with
 dry points and reflective obstacles. Run it with
 `ctest --test-dir <build> -R "^swan_structured_wavefront$"`.
 
+The `swan_budget_points` integration test compares sparse budget requests with
+a full-grid budget for regular, curvilinear, current-driven, and nonstationary
+grids using four threads, and checks the test-point fallback. Run it with
+`ctest --test-dir <build> -R "^swan_budget_points$"`.
+
 The `swan_exchange_points` test checks the MPI exchange-point mapping,
 including multiple neighbours, duplicate addresses, and an empty exchange.
 Run it with `ctest --test-dir <build> -R "^swan_exchange_points$"`.

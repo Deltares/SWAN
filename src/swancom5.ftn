@@ -524,9 +524,11 @@
         IDCMIN(IS) = 0
         IDCMAX(IS) = 0
         SECTOR(IS) = 0
-        DO 49 ID = 1, MDC
-          ANYBIN(ID,IS) = .FALSE.
- 49     CONTINUE
+        IF (IS.EQ.1 .OR. ICUR.GT.0) THEN
+          DO 49 ID = 1, MDC
+            ANYBIN(ID,IS) = .FALSE.
+ 49       CONTINUE
+        ENDIF
  50   CONTINUE
 !
 !     *** initialize arrays in frequency direction ***

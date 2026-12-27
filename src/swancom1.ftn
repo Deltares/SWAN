@@ -2755,6 +2755,7 @@
       USE M_SNL3                                                          42.01
       USE M_OBSTA
       USE M_PROPCACHE, ONLY: PROP_CACHE_VALID
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE
 !
@@ -3682,10 +3683,7 @@
 !       *** fill in the triad interpolation and scaling factors           42.01
 !           for current grid point                                        42.01
 !
-        IF (ITRIAD.EQ.1 .OR. ITRIAD.EQ.11) THEN                           42.01
-           QTL2(:,1) = QTRI2(:,KCGRD(1),1)                                42.01
-           QTL2(:,2) = QTRI2(:,KCGRD(1),2)                                42.11
-        ELSE IF (ITRIAD.EQ.2 .OR. ITRIAD.EQ.3) THEN                       42.15
+        IF (ITRIAD.EQ.2 .OR. ITRIAD.EQ.3) THEN                            42.15
            QTL1(:,1) = QTRI1(:,1)                                         42.15
            QTL1(:,2) = QTRI1(:,2)                                         42.15
            QTL2(:,1) = QTRI2(:,KCGRD(1),1)                                42.15
@@ -4022,7 +4020,7 @@
 !       leak and radiation stress in present grid point
 !
 !TIMG        CALL SWTSTA(124)                                                  40.23
-        IF ( LADDS )                                                      40.85
+        IF ( BUDGET_AT(KCGRD(1)) )                                        40.85
      &     CALL ADDDIS (COMPDA(1,JDISS)    ,COMPDA(1,JLEAK)    ,
      &                  AC2                ,LSWMAT(1,1,JABIN)  ,          40.02
      &                  SWMATR(1,1,JDIS0)  ,SWMATR(1,1,JDIS1)  ,
@@ -7933,7 +7931,7 @@
               CALL SWLTA ( AC2   , DEP2  , CGO   , SPCSIG,                40.56
      &                     IMATRA, IMATDA, REDC0 , REDC1 ,                40.85
      &                     IDDLOW, IDDTOP, ISSTOP, IDCMIN, IDCMAX,
-     &                     SMEBRK, PLTRI , URSELL, BIPHAS, QTL2  )
+     &                     SMEBRK, PLTRI , URSELL, BIPHAS )
            ELSEIF (ITRIAD.EQ.2 .OR. ITRIAD.EQ.3) THEN                     42.15
 !             SPB or FTIM
               CALL SWFTIM ( AC2   , SPCSIG,

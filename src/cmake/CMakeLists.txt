@@ -415,6 +415,9 @@ if(BUILD_TESTING)
         add_test(NAME swan_structured_wavefront
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_structured_wavefront.py
                 $<TARGET_FILE:${SWANEXE}>)
+        add_test(NAME swan_budget_points
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_budget_points.py
+                $<TARGET_FILE:${SWANEXE}>)
         add_test(NAME swan_unstructured_openmp
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_unstructured_openmp.py
                 $<TARGET_FILE:${SWANEXE}>)

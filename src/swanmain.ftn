@@ -645,6 +645,7 @@
 !
 !             --- compute action density for current time step
 !
+              CALL MARK_BUDGET_POINTS(KGRPNT,XCGRID,YCGRID)
 !TIMG              CALL SWTSTA(8)                                              40.23
               IF (OPTG.NE.5) THEN                                         40.80
 !                structured grid                                          40.80

@@ -3802,7 +3802,7 @@
       SUBROUTINE SWLTA ( AC2   , DEP2  , CGO   , SPCSIG,
      &                   IMATRA, IMATDA, REDC0 , REDC1 ,
      &                   IDDLOW, IDDTOP, ISSTOP, IDCMIN, IDCMAX,
-     &                   SMEBRK, PLTRI , URSELL, BIPHAS, QTL2  )
+     &                   SMEBRK, PLTRI , URSELL, BIPHAS )
 !
 !****************************************************************
 !
@@ -3937,7 +3937,6 @@
 !     IMATRA      right-hand side of system of equations
 !     ISSTOP      maximum frequency counter in a sweep
 !     PLTRI       triad contribution in TEST points
-!     QTL2        frequency-dependent scaling factor
 !     REDC0       explicit part of energy redistribution for output purposes
 !     REDC1       implicit part of energy redistribution for output purposes
 !     SMEBRK      average (angular) frequency
@@ -3957,7 +3956,6 @@
       REAL :: PLTRI(MDC,MSC,NPTST)
       REAL :: URSELL(MCGRD)
       REAL :: BIPHAS(MCGRD)                                               41.97
-      REAL :: QTL2(MSC,2)                                                 42.11 42.01
       REAL :: REDC0 (MDC,MSC,MREDS)                                       40.85
       REAL :: REDC1 (MDC,MSC,MREDS)                                       40.85
 !
@@ -4118,7 +4116,7 @@
 !              --- compute contribution
 !                  (improved collinear approximation)
 
-               FT = QTL2(IS,1) * SINBPH
+               FT = QTRI2(IS,KCGRD(1),1) * SINBPH
 
                SA(ID,IS) = MAX(0., FT * ( EDM * (EM - E0) - ED0 * EM ))   41.44
 
@@ -4153,7 +4151,7 @@
 
 !              --- compute contribution
 
-               FT = QTL2(IS,2) * SINBPH
+               FT = QTRI2(IS,KCGRD(1),2) * SINBPH
                IF (ITRIAD.EQ.11) FT = 0.
 
                SA3(ID,IS) = MAX(0., FT * ( EE1 - EE2 - EE3 ))             42.11
