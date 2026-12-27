@@ -46,6 +46,11 @@ threads, check small source terms for subnormals, and verify that the
 caller's thread underflow modes are restored. Run them with
 `ctest --test-dir <build> -R "^swan_abrupt_underflow_"`.
 
+The `swan_unstructured_openmp` integration test compares repeated two- and
+four-thread unstructured runs with a one-thread run, including currents and
+multiple-DIA interactions. Run it with
+`ctest --test-dir <build> -R "^swan_unstructured_openmp$"`.
+
 The `swan_exchange_points` test checks the MPI exchange-point mapping,
 including multiple neighbours, duplicate addresses, and an empty exchange.
 Run it with `ctest --test-dir <build> -R "^swan_exchange_points$"`.

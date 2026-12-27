@@ -120,13 +120,12 @@ subroutine SwanConvAccur ( accur, hscurr, tmcurr, delhs, deltm, xytst, spcsig, a
     !
     hsmean = 0.
     tmmean = 0.
+    deltm = 0.
+    delhs = 0.
     !$omp end single
     !
     npacct = 0.
     nwetpt = 0.
-    !
-    deltm = 0.
-    delhs = 0.
     !
     lhead = .true.
     !

@@ -133,13 +133,12 @@ subroutine SwanConvStopc ( accur, hscurr, hsprev, hsdifc, tmcurr, tmprev, tmdifc
     !$omp single
     npacc = 0.
     nwetp = 0.
+    deltm = 0.
+    delhs = 0.
     !$omp end single
     !
     npacct = 0.
     nwetpt = 0.
-    !
-    deltm = 0.
-    delhs = 0.
     !
     lhead = .true.
     !
