@@ -46,6 +46,10 @@ threads, check small source terms for subnormals, and verify that the
 caller's thread underflow modes are restored. Run them with
 `ctest --test-dir <build> -R "^swan_abrupt_underflow_"`.
 
+The `swan_exchange_points` test checks the MPI exchange-point mapping,
+including multiple neighbours, duplicate addresses, and an empty exchange.
+Run it with `ctest --test-dir <build> -R "^swan_exchange_points$"`.
+
 ## Fortran coding profile and compatibility
 
 The coordinate module uses named kinds, restricted imports, explicit legacy

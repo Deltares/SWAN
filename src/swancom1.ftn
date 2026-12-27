@@ -909,6 +909,8 @@
       INTEGER, ALLOCATABLE :: ISLMIN(:), NFLIM(:), NRSCAL(:)              40.23
 
 !MPI      REAL, ALLOCATABLE :: AC2LOC(:)                                      40.30
+!MPI      INTEGER, ALLOCATABLE :: EXCHPTS(:)
+!MPI      INTEGER :: NEXCH, INBEX, ISTEX, KEX
 
 !     Add variables for OMP thread parameters.                            40.31
 !$    INTEGER, EXTERNAL :: OMP_GET_NUM_THREADS, OMP_GET_THREAD_NUM        40.31
@@ -1124,6 +1126,15 @@
 !$    ALLOCATE(LLOCK(MXC,MYC))                                            40.31 40.22
 
 !MPI      ALLOCATE(AC2LOC(MCGRD))                                             40.30
+!MPI      NEXCH = 0
+!MPI      IF (PARLL) THEN
+!MPI         DO INBEX = 1, IBLKAD(1)
+!MPI            ISTEX = IBLKAD(3*INBEX+1)
+!MPI            NEXCH = NEXCH + 2*IBLKAD(ISTEX)
+!MPI         END DO
+!MPI      END IF
+!MPI      ALLOCATE(EXCHPTS(NEXCH))
+!MPI      IF (PARLL) CALL SWEXPT(KGRPNT, EXCHPTS)
 !MPI
       ALLOCATE(SWTSDA(MDC,MSC,NPTSTA,MTSVAR))                             40.31
       SWTSDA = 0.                                                         40.41
@@ -2090,14 +2101,22 @@
 !JAC
 !JAC            IF ( ISWP.EQ.3 ) THEN                                         40.30
 !JAC!TIMG               CALL SWTSTA(213)                                           40.30
-!JAC               DO ID = 1, MDC                                             40.30
-!JAC                  DO IS = 1, MSC                                          40.30
-!JAC                     AC2LOC(:) = AC2(ID,IS,:)                             40.30
-!JAC                     CALL SWEXCHG( AC2LOC, 0, KGRPNT )                    40.30
-!JAC!MPI                     IF (STPNOW()) RETURN                                 40.30
-!JAC                     AC2(ID,IS,:) = AC2LOC(:)                             40.30
-!JAC                  END DO                                                  40.30
-!JAC               END DO                                                     40.30
+!JAC!MPI               IF (PARLL) THEN
+!JAC!MPI                  DO ID = 1, MDC
+!JAC!MPI                     DO IS = 1, MSC
+!JAC!MPI                        DO KEX = 1, NEXCH
+!JAC!MPI                           AC2LOC(EXCHPTS(KEX)) =
+!JAC!MPI     &                          AC2(ID,IS,EXCHPTS(KEX))
+!JAC!MPI                        END DO
+!JAC!MPI                        CALL SWEXCHG(AC2LOC, 0, KGRPNT)
+!JAC!MPI                        IF (STPNOW()) RETURN
+!JAC!MPI                        DO KEX = 1, NEXCH
+!JAC!MPI                           AC2(ID,IS,EXCHPTS(KEX)) =
+!JAC!MPI     &                          AC2LOC(EXCHPTS(KEX))
+!JAC!MPI                        END DO
+!JAC!MPI                     END DO
+!JAC!MPI                  END DO
+!JAC!MPI               END IF
 !JAC               CALL SWSYNC                                                40.30
 !JAC!MPI               IF (STPNOW()) RETURN                                       40.30
 !JAC!TIMG               CALL SWTSTO(213)                                           40.30
@@ -2113,13 +2132,21 @@
 !WFR!MPI!       --- exchange action densities at subdomain interfaces             40.31
 !WFR!MPI!
 !WFR!TIMG!MPI           CALL SWTSTA(213)                                               40.31
-!WFR!MPI           DO ID = 1, MDC                                                 40.31
-!WFR!MPI              DO IS = 1, MSC                                              40.31
-!WFR!MPI                 AC2LOC(:) = AC2(ID,IS,:)                                 40.31
-!WFR!MPI                 CALL SWEXCHG( AC2LOC, KGRPNT )                           40.31
-!WFR!MPI                 AC2(ID,IS,:) = AC2LOC(:)                                 40.31
-!WFR!MPI              END DO                                                      40.31
-!WFR!MPI           END DO                                                         40.31
+!WFR!MPI           IF (PARLL) THEN
+!WFR!MPI              DO ID = 1, MDC
+!WFR!MPI                 DO IS = 1, MSC
+!WFR!MPI                    DO KEX = 1, NEXCH
+!WFR!MPI                       AC2LOC(EXCHPTS(KEX)) =
+!WFR!MPI     &                    AC2(ID,IS,EXCHPTS(KEX))
+!WFR!MPI                    END DO
+!WFR!MPI                    CALL SWEXCHG(AC2LOC, KGRPNT)
+!WFR!MPI                    DO KEX = 1, NEXCH
+!WFR!MPI                       AC2(ID,IS,EXCHPTS(KEX)) =
+!WFR!MPI     &                    AC2LOC(EXCHPTS(KEX))
+!WFR!MPI                    END DO
+!WFR!MPI                 END DO
+!WFR!MPI              END DO
+!WFR!MPI           END IF
 !WFR!TIMG!MPI           CALL SWTSTO(213)                                               40.31
 !WFR!MPI           IF (STPNOW()) RETURN                                           40.31
 
@@ -2486,6 +2513,7 @@
       DEALLOCATE(MEMSINB)                                                 40.88
 !$    DEALLOCATE(LLOCK)                                                   40.22
 !MPI      DEALLOCATE(AC2LOC)                                                  40.30
+!MPI      DEALLOCATE(EXCHPTS)
       DEALLOCATE(SWTSDA)                                                  40.31
 !TIMG      CALL SWTSTO(101)                                                    40.23
 !----------------------------------------------------------------------   40.22
@@ -2494,6 +2522,31 @@
 !
       RETURN
       END subroutine SWCOMP
+!
+!************************************************************************
+!
+      SUBROUTINE SWEXPT(KGRPNT, EXCHPTS)
+!
+      USE SWCOMM3, ONLY: MXC, MYC
+      USE M_PARALL, ONLY: IBLKAD
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: KGRPNT(MXC,MYC)
+      INTEGER, INTENT(INOUT) :: EXCHPTS(*)
+      INTEGER :: INB, ISTART, K, N, IXY
+!
+!     SWEXCHG reads the first half and writes the second half of each
+!     neighbour's point list. Addresses may occur more than once.
+!
+      N = 0
+      DO INB = 1, IBLKAD(1)
+        ISTART = IBLKAD(3*INB+1)
+        DO K = 1, 2*IBLKAD(ISTART)
+          IXY = IBLKAD(ISTART+K) - 1
+          N = N + 1
+          EXCHPTS(N) = KGRPNT(MOD(IXY,MXC)+1,IXY/MXC+1)
+        END DO
+      END DO
+      END SUBROUTINE SWEXPT
 !
 !************************************************************************
 !
