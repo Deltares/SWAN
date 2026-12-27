@@ -1,11 +1,11 @@
 program test_sweep_optimizations
-    use swcomm3, only: mdc, msc, mcgrd, icmax, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
-                       grav, depmin, imud, pmud
+    use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
+                       grav, depmin, imud, pmud, nstatc
     use swcomm2, only: varmud
-    use swcomm4, only: testfl
+    use swcomm4, only: testfl, kspher
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
-    use m_propcache, only: prop_cache_reset, prop_cache_valid
+    use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2
     implicit none
 
     integer, parameter :: ndir = 8, nfreq = 4, nstencil = 7, npoints = 8
@@ -17,7 +17,11 @@ program test_sweep_optimizations
     real :: depth(npoints), mud(npoints), sigma(nfreq)
     real :: wave(nfreq,nstencil), direct_wave(nfreq,nstencil)
     real :: direct_cgo(nfreq,nstencil), dmw(nfreq,nstencil), direct_dmw(nfreq,nstencil)
+    real :: rdx(micmax), rdy(micmax), trace0(ndir,nfreq,mtrnp), trace1(ndir,nfreq,mtrnp)
+    real :: expected_rhs(ndir,nfreq), expected_diagonal(ndir,nfreq)
+    real :: expected_trace0(ndir,nfreq,mtrnp), expected_trace1(ndir,nfreq,mtrnp)
     integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point
+    integer :: rescaled(npoints), expected_rescaled(npoints)
 
     mdc = ndir
     msc = nfreq
@@ -111,12 +115,20 @@ program test_sweep_optimizations
     call swapar(depth, mud, direct_wave, direct_cgo, direct_dmw, sigma)
     call swapre(npoints, depth, mud, sigma)
     if (.not. prop_cache_valid) error stop 'dispersion cache was not prepared'
+    if (.not. allocated(prop_sinh2) .or. .not. allocated(prop_tanh2)) &
+        error stop 'bottom-motion cache was not prepared'
+    do point = 3, npoints
+        if (any(prop_sinh2(:,point) /= sinh(min(30., direct_wave(:,point-1)*depth(point)))**2) .or. &
+            any(prop_tanh2(:,point) /= tanh(min(30., direct_wave(:,point-1)*depth(point)))**2)) &
+            error stop 'cached bottom-motion factors differ from direct calculation'
+    end do
     dmw = -99.0
     call swapar(depth, mud, wave, cgo, dmw, sigma)
     if (any(wave /= direct_wave) .or. any(cgo /= direct_cgo) .or. any(dmw /= direct_dmw)) &
         error stop 'cached dispersion differs from direct calculation'
     call prop_cache_reset()
     if (prop_cache_valid) error stop 'dispersion cache was not reset'
+    if (allocated(prop_sinh2) .or. allocated(prop_tanh2)) error stop 'bottom-motion cache was not reset'
     depth(3) = 3.0
     call swapre(npoints, depth, mud, sigma)
     call swapar(depth, mud, wave, cgo, dmw, sigma)
@@ -134,7 +146,115 @@ program test_sweep_optimizations
     call swapar(depth, mud, wave, cgo, dmw, sigma)
     if (any(wave /= direct_wave) .or. any(cgo /= direct_cgo) .or. any(dmw /= direct_dmw)) &
         error stop 'cached muddy dispersion differs from direct calculation'
+    do point = 3, npoints
+        if (any(prop_sinh2(:,point) /= sinh(min(30., direct_wave(:,point-1)*depth(point)))**2) .or. &
+            any(prop_tanh2(:,point) /= tanh(min(30., direct_wave(:,point-1)*depth(point)))**2)) &
+            error stop 'cached muddy bottom-motion factors differ from direct calculation'
+    end do
     call prop_cache_reset()
+
+    nstatc = 0
+    kspher = 0
+    rdx = 0.0
+    rdy = 0.0
+    rdx(1:2) = [0.2, -0.3]
+    rdy(1:2) = [0.1, 0.4]
+    do point = 1, nstencil
+        do frequency = 1, nfreq
+            do direction = 1, ndir
+                cax(direction,frequency,point) = 0.1*direction - 0.03*point
+                cay(direction,frequency,point) = 0.05*frequency + 0.02*point
+                action(direction,frequency,point) = 0.03*(direction + point) + 0.01*frequency
+            end do
+        end do
+    end do
+    do scenario = 1, 4
+        low = 1
+        high = ndir
+        if (scenario == 2) then
+            low = -3
+            high = 3
+        else if (scenario == 3) then
+            low = [-3, 1, -2, 9]
+            high = [-1, 7, 4, -9]
+        else if (scenario == 4) then
+            low = 2
+            high = 2
+        end if
+        do point = 1, 2
+            rhs = 0.1
+            diagonal = 0.2
+            trace0 = 0.3
+            trace1 = 0.4
+            testfl = point == 2
+            itest = 120
+            call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1)
+            if (point == 1) then
+                expected_rhs = rhs
+                expected_diagonal = diagonal
+                expected_trace0 = trace0
+                expected_trace1 = trace1
+            else if (any(rhs /= expected_rhs) .or. any(diagonal /= expected_diagonal) .or. &
+                     any(trace0 /= expected_trace0) .or. any(trace1 /= expected_trace1)) then
+                error stop 'SORDUP fast and diagnostic paths differ'
+            end if
+        end do
+    end do
+
+    testfl = .false.
+    low = [-3, 1, -2, 6]
+    high = [3, 8, -1, 10]
+    do scenario = 1, 3
+        action = 1.0
+        if (scenario == 2) action(7,1,kcgrd(1)) = -0.25
+        if (scenario == 2) action(3,2,kcgrd(1)) = -0.5
+        if (scenario == 2) action(8,3,kcgrd(1)) = -0.75
+        if (scenario == 2) action(2,4,kcgrd(1)) = -0.1
+        if (scenario == 3) action(:,:,kcgrd(1)) = -1.0
+        expected = action
+        rescaled = 0
+        expected_rescaled = 0
+        call reference_rescale(expected, low, high, expected_rescaled)
+        call rescale(action, nfreq, low, high, rescaled)
+        if (any(action /= expected) .or. any(rescaled /= expected_rescaled)) &
+            error stop 'RESCALE changed the spectrum or negative-bin count'
+    end do
     close(printf)
     print *, 'Sweep optimization regression passed'
+contains
+    subroutine reference_rescale(spectrum, first, last, counts)
+        real, intent(inout) :: spectrum(ndir,nfreq,npoints)
+        integer, intent(in) :: first(nfreq), last(nfreq)
+        integer, intent(inout) :: counts(npoints)
+        integer :: is, raw, id, ip
+        real :: total, positive, factor
+        logical :: negative
+        ip = kcgrd(1)
+        do is = 1, nfreq
+            total = 0.
+            positive = 0.
+            negative = .false.
+            do raw = first(is), last(is)
+                id = raw
+                if (id < 1) id = id + ndir
+                if (id > ndir) id = id - ndir
+                total = total + spectrum(id,is,ip)
+                if (spectrum(id,is,ip) < 0.) then
+                    counts(ip) = counts(ip) + 1
+                    negative = .true.
+                else
+                    positive = positive + spectrum(id,is,ip)
+                end if
+            end do
+            if (.not. negative) cycle
+            factor = total / max(positive,1.e-15)
+            do raw = first(is), last(is)
+                id = raw
+                if (id < 1) id = id + ndir
+                if (id > ndir) id = id - ndir
+                if (spectrum(id,is,ip) < 0.) spectrum(id,is,ip) = 0.
+                if (factor >= 0.) spectrum(id,is,ip) = factor*spectrum(id,is,ip)
+            end do
+        end do
+    end subroutine reference_rescale
 end program test_sweep_optimizations

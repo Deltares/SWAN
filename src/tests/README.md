@@ -54,7 +54,9 @@ The `swan_exchange_action` MPI test checks batched spectral exchange on
 three ranks, including overlapping receive points and empty messages.
 The `swan_sweep_optimizations` test also checks cached dispersion against
 direct calculation, including dry points and cache reset.
-It covers both clear-water and variable-mud dispersion.
+It covers both clear-water and variable-mud dispersion, cached bottom-motion
+factors, wrapped rescaling windows, and Cartesian SORDUP against its diagnostic
+path.
 
 ## Fortran coding profile and compatibility
 

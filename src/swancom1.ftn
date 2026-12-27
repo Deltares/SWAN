@@ -5644,6 +5644,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE M_WCAP
+      USE M_PROPCACHE, ONLY: PROP_SINH2, PROP_TANH2
       USE M_SNL3, ONLY: BPHTMP                                            41.97
 !
       IMPLICIT NONE
@@ -5947,12 +5948,15 @@
 !
 !       --- calculate all other integrals
 !
-        SINH_K_X_DEP_2(:)   = SINH(MIN(30.,
-     &                             KWAVE(:,1)*DEP2(KCGRD(1)))
-     &                            )**2
-        TANH_K_X_DEP_2(:)   = TANH(MIN(30.,
-     &                             KWAVE(:,1)*DEP2(KCGRD(1)))
-     &                            )**2
+        IF (ALLOCATED(PROP_SINH2) .AND. DEP2(KCGRD(1)).GT.DEPMIN) THEN
+          SINH_K_X_DEP_2(:) = PROP_SINH2(:,KCGRD(1))
+          TANH_K_X_DEP_2(:) = PROP_TANH2(:,KCGRD(1))
+        ELSE
+          SINH_K_X_DEP_2(:) = SINH(MIN(30.,
+     &                        KWAVE(:,1)*DEP2(KCGRD(1))))**2
+          TANH_K_X_DEP_2(:) = TANH(MIN(30.,
+     &                        KWAVE(:,1)*DEP2(KCGRD(1))))**2
+        ENDIF
         ACTOT_DSIG(:)       = ACTOT_DSIG(:) *
      &                        SIGPOW(:,1) * FRINTF_X_DDIR
         ETOT_SIG_DSIG(:)    = ACTOT_DSIG(:) * SIGPOW(:,2)
@@ -8470,7 +8474,7 @@
 !         ID         counter of direction
 !         IDDUM      uncorrected counter of direction
 !
-      INTEGER  IS      ,ID      ,IDDUM,   IENT
+      INTEGER  IS      ,ID      ,IDDUM,   IENT, FIRST, LAST
 !
 !         ATOT       integral of action density for one frequency
 !         ATOTP      integral of positive action density for one frequency
@@ -8490,6 +8494,20 @@
 !     *** only the sector computed is rescaled !!                ***
 !
       DO 180 IS = 1 , ISSTOP
+        FIRST = IDCMIN(IS)
+        LAST = IDCMAX(IS)
+        IF (FIRST.GT.LAST) CYCLE
+        IF (FIRST.GE.1-MDC .AND. LAST.LE.MDC) THEN
+          IF (FIRST.GE.1) THEN
+            IF (.NOT.ANY(AC2(FIRST:LAST,IS,KCGRD(1)).LT.0.)) CYCLE
+          ELSEIF (LAST.LT.1) THEN
+            IF (.NOT.ANY(AC2(FIRST+MDC:LAST+MDC,IS,
+     &                       KCGRD(1)).LT.0.)) CYCLE
+          ELSE
+            IF (.NOT.ANY(AC2(FIRST+MDC:MDC,IS,KCGRD(1)).LT.0.)
+     &          .AND. .NOT.ANY(AC2(1:LAST,IS,KCGRD(1)).LT.0.)) CYCLE
+          ENDIF
+        ENDIF
         ATOT   = 0.
         ATOTP  = 0.
         FACTOR = 0.

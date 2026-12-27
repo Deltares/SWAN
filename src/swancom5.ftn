@@ -687,15 +687,23 @@
         IF (ID.LT.1) ID = ID + MDC
         IF (ID.GT.MDC) ID = ID - MDC
         LOWEST = .TRUE.
-        DO 430 IS = 1, MSC
-          IF (ANYBIN(ID,IS)) THEN
-            IF ( LOWEST ) THEN
-              ISCLOW = IS
-              LOWEST = .FALSE.
+        IF (ICUR.LE.0) THEN
+          IF (ANYBIN(ID,1)) THEN
+            ISCLOW = 1
+            ISCHGH = MSC
+            LOWEST = .FALSE.
+          ENDIF
+        ELSE
+          DO IS = 1, MSC
+            IF (ANYBIN(ID,IS)) THEN
+              IF ( LOWEST ) THEN
+                ISCLOW = IS
+                LOWEST = .FALSE.
+              ENDIF
+              ISCHGH = IS
             ENDIF
-            ISCHGH = IS
-          END IF
- 430    CONTINUE
+          ENDDO
+        ENDIF
 !
 !       *** set the minimum and maximum counters in arrays ***
 !
@@ -1594,11 +1602,16 @@
 
 !       *** coefficients for CAS -> function of IS only ***
 
-        KD1 = KWAVE(IS,1) * DLOC1
-        IF ( KD1 .GT. 30.0 ) KD1 = 30.
-        VLSINH = SINH (2.* KD1 )
-        COEF   = SPCSIG(IS) / VLSINH   ! also needed for CAD, if @h/@x method used
-        CAST1  = KWAVE(IS,1) * COEF
+        IF (INT(PNUMS(32)).EQ.1 .AND. ICUR.EQ.0 .AND.
+     &      (NSTATC.EQ.0 .OR. .NOT.DYNDEP)) THEN
+          CAST1 = 0.
+        ELSE
+          KD1 = KWAVE(IS,1) * DLOC1
+          IF ( KD1 .GT. 30.0 ) KD1 = 30.
+          VLSINH = SINH (2.* KD1 )
+          COEF = SPCSIG(IS) / VLSINH
+          CAST1 = KWAVE(IS,1) * COEF
+        ENDIF
         CAST5  = CGO(IS,1) * KWAVE(IS,1)
 
 !       loop over spectral directions
@@ -2438,6 +2451,7 @@
       REAL  :: TRAC1(MDC,MSC,MTRNP)                                       40.85
 
       INTEGER  IDCMIN(MSC), IDCMAX(MSC), IENT, IXY                        33.10
+      INTEGER  FIRST, LAST
       LOGICAL  XNUM                                                       33.10
 !
       SAVE IENT
@@ -2447,6 +2461,25 @@
       IF(NSTATC.EQ.1)THEN                                                 33.10
          CALL MSGERR (3, 'SORDUP scheme is for stationary mode only.')    33.10
       END IF                                                              33.10
+      IND2 = KCGRD(2)
+      IND3 = KCGRD(3)
+      IND6 = KCGRD(6)
+      IND7 = KCGRD(7)
+      IF (KSPHER.EQ.0 .AND. .NOT.(TESTFL .AND. ITEST.GE.100)
+     &    .AND. ALL(IDCMIN(1:ISSTOP).GE.1-MDC)
+     &    .AND. ALL(IDCMAX(1:ISSTOP).LE.MDC)) THEN
+        DO IS = 1, ISSTOP
+          FIRST = IDCMIN(IS)
+          LAST = IDCMAX(IS)
+          IF (FIRST.GT.LAST) CYCLE
+          IF (FIRST.LT.1) THEN
+            CALL ADD_CARTESIAN(FIRST+MDC,MIN(LAST+MDC,MDC))
+            FIRST = 1
+          ENDIF
+          CALL ADD_CARTESIAN(FIRST,LAST)
+        ENDDO
+        RETURN
+      ENDIF
       IF (TESTFL .AND. ITEST .GE. 120) THEN
         WRITE(PRINTF,*) ' Initial matrix coefficients at SORDUP : '
         WRITE(PRINTF,*)
@@ -2463,10 +2496,6 @@
       END IF
 
       DO 200 IS = 1, ISSTOP
-        IND2 = KCGRD(2)
-        IND3 = KCGRD(3)
-        IND6 = KCGRD(6)                                                   40.59 33.10
-        IND7 = KCGRD(7)                                                   40.59 33.10
         DO 100 IDDUM = IDCMIN(IS), IDCMAX(IS)
           ID = IDDUM
           IF (ID.LT.1) ID = ID + MDC
@@ -2591,8 +2620,40 @@
           ENDDO
         ENDDO
       END IF
-!     End of subroutine SORDUP
-      RETURN
+      CONTAINS
+
+      SUBROUTINE ADD_CARTESIAN(FIRST,LAST)
+      INTEGER, INTENT(IN) :: FIRST, LAST
+      INTEGER :: ID
+      REAL :: X1, Y1, X2, Y3, X6, Y7
+      REAL :: FXY1_LOCAL, FXY2_LOCAL
+
+      DO ID = FIRST, LAST
+        X1 = RDX(1)*CAX(ID,IS,1) + RDY(1)*CAY(ID,IS,1)
+        Y1 = RDX(2)*CAX(ID,IS,1) + RDY(2)*CAY(ID,IS,1)
+        X2 = RDX(1)*CAX(ID,IS,2) + RDY(1)*CAY(ID,IS,2)
+        Y3 = RDX(2)*CAX(ID,IS,3) + RDY(2)*CAY(ID,IS,3)
+        X6 = RDX(1)*CAX(ID,IS,6) + RDY(1)*CAY(ID,IS,6)
+        Y7 = RDX(2)*CAX(ID,IS,7) + RDY(2)*CAY(ID,IS,7)
+        IF (Y1.GT.X1) THEN
+          FXY1_LOCAL = 1.5*X1 + 1.5*Y1
+          FXY2_LOCAL = AC2(ID,IS,IND2)*2.0*X2
+     &               - AC2(ID,IS,IND6)*0.5*X6
+     &               + AC2(ID,IS,IND3)*2.0*Y3
+     &               - AC2(ID,IS,IND7)*0.5*Y7
+        ELSE
+          FXY1_LOCAL = 1.5*Y1 + 1.5*X1
+          FXY2_LOCAL = AC2(ID,IS,IND3)*2.0*Y3
+     &               - AC2(ID,IS,IND7)*0.5*Y7
+     &               + AC2(ID,IS,IND2)*2.0*X2
+     &               - AC2(ID,IS,IND6)*0.5*X6
+        ENDIF
+        IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2_LOCAL
+        IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1_LOCAL
+        TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2_LOCAL
+        TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1_LOCAL
+      ENDDO
+      END SUBROUTINE ADD_CARTESIAN
       END
 !****************************************************************
 !
@@ -4913,6 +4974,14 @@
          CALL MSGERR(4,'Allocation problem in SWAPRE')
          RETURN
       ENDIF
+      ALLOCATE(PROP_SINH2(MSC,NPOINT), PROP_TANH2(MSC,NPOINT),
+     &         STAT=ISTAT)
+      IF (ISTAT.NE.0) THEN
+         IF (ALLOCATED(PROP_SINH2)) DEALLOCATE(PROP_SINH2)
+         IF (ALLOCATED(PROP_TANH2)) DEALLOCATE(PROP_TANH2)
+         CALL MSGERR(1,'Bottom-motion cache unavailable; computing '//
+     &                 'factors at each point')
+      ENDIF
       DO IP = 1, NPOINT
          IF (DEP(IP).LE.DEPMIN) THEN
             PROP_KWAVE(:,IP) = -1.
@@ -4927,6 +4996,10 @@
                CALL KSCIP2(MSC,SPCSIG,DEP(IP),PROP_KWAVE(1,IP),
      &                     PROP_CGO(1,IP),N,ND,PROP_DMW(1,IP),DM)
             ENDIF
+            IF (ALLOCATED(PROP_SINH2))
+     &         CALL BOTTOM_MOTION_FACTORS(MSC,PROP_KWAVE(:,IP),DEP(IP),
+     &                                    PROP_SINH2(:,IP),
+     &                                    PROP_TANH2(:,IP))
          ENDIF
       ENDDO
       PROP_CACHE_VALID = .TRUE.
