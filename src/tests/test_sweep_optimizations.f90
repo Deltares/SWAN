@@ -1,12 +1,13 @@
 program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
                        grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds, &
-                       mgenr, pwind, icewind, idrag
+                       mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi
     use swcomm2, only: varmud, dyndep
     use swcomm4, only: testfl, kspher, nptst, iptst
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
     use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2, prop_sinh2kd
+    use m_wcap, only: actot, edrktot, etot2, etot4, km_wam, km01, sigm_10
     implicit none
 
     integer, parameter :: ndir = 8, nfreq = 4, nstencil = 7, npoints = 8
@@ -23,6 +24,9 @@ program test_sweep_optimizations
     real :: expected_trace0(ndir,nfreq,mtrnp), expected_trace1(ndir,nfreq,mtrnp)
     real :: spcdir(ndir,6), wind_gen(ndir,nfreq,mgenr), expected_gen(ndir,nfreq,mgenr)
     real :: wind_test(ndir,nfreq,1), ice, angle
+    real :: diss(ndir,nfreq,mdisp), expected_diss(ndir,nfreq,mdisp)
+    real :: diss0(ndir,nfreq,mdisp), expected_diss0(ndir,nfreq,mdisp)
+    real :: bottom_test(ndir,nfreq,1), ubot(npoints), friction(npoints)
     logical :: anywind(ndir)
     integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop
     integer :: rescaled(npoints), expected_rescaled(npoints)
@@ -116,6 +120,115 @@ program test_sweep_optimizations
     end do
     nptst = 0
     ladds = .true.
+
+    call prop_cache_reset()
+    nptst = 1
+    grav = 9.81
+    depth = 10.0
+    ubot = 1.0
+    friction = 0.04
+    ux = 0.25
+    uy = -0.5
+    ecos = spcdir(:,2)
+    esin = spcdir(:,3)
+    pbot = 0.
+    pbot(1:3) = [0.01, 0.02, 0.038]
+    pbot(6:9) = [0.038, 0.067, 20., 45.]
+    do scenario = 1, 5
+        low = -3
+        high = 3
+        ibot = 1
+        icur = 0
+        wave = 0.1
+        wave(:,1) = [0.1, 1.1, 0.2, 1.3]
+        if (scenario == 2) then
+            ibot = 2
+            icur = 1
+        else if (scenario == 3) then
+            ibot = 4
+        else if (scenario == 4) then
+            wave(:,1) = 1.1
+        else if (scenario == 5) then
+            wave(:,1) = [0.1, 1.0, 0.2, 0.3]
+        end if
+        do point = 1, 2
+            diagonal = 0.25
+            diss = 0.1
+            bottom_test = 0.
+            testfl = point == 2
+            call sbot(0.5, depth, ecos, esin, action, diagonal, wave, sigma, ubot, ux, uy, &
+                      low, high, 1, 1, 1, bottom_test, nfreq, diss, .false., friction)
+            if (point == 1) then
+                expected_diagonal = diagonal
+                expected_diss = diss
+            else if (any(diagonal /= expected_diagonal) .or. any(diss /= expected_diss)) then
+                error stop 'SBOT fast and diagnostic paths differ'
+            end if
+        end do
+        if (scenario == 4) then
+            if (any(diagonal /= 0.25)) error stop 'SBOT changed deep-water bins'
+        else if (all(diagonal == 0.25)) then
+            error stop 'SBOT test did not exercise bottom friction'
+        end if
+    end do
+    nptst = 0
+
+    actot = 1.0
+    edrktot = 1.0
+    etot2 = 1.0
+    etot4 = 1.0
+    km_wam = 0.3
+    km01 = 0.3
+    sigm_10 = 0.8
+    pi = acos(-1.0)
+    pwcap = 0.
+    pwcap(1) = 2.36e-5
+    pwcap(2) = 0.00302
+    pwcap(6) = 0.7
+    pwcap(7) = 0.001
+    pwcap(9) = 2.
+    pwcap(10) = 0.5
+    wave(:,1) = [0.1, 0.2, 0.3, 0.4]
+    cgo = 1.
+    cax = 0.
+    low = [-3, 1, 6, 2]
+    high = [3, 8, 10, 4]
+    nptst = 1
+    do scenario = 1, 9
+        iwcap = 1 + mod(scenario-1,2)
+        if (scenario > 6) iwcap = 5
+        pwcap(7) = 0.001
+        if (scenario == 8) pwcap(7) = 1.0
+        select case (mod(scenario-1,3))
+        case (0)
+            pwcap(11) = 1.
+        case (1)
+            pwcap(11) = 2.
+        case (2)
+            pwcap(11) = 1.3
+        end select
+        do point = 1, 2
+            diagonal = 0.25
+            rhs = 0.125
+            diss = 0.1
+            diss0 = 0.2
+            wind_test = 0.
+            testfl = point == 2
+            call swcap(spcdir, sigma, wave, action, low, high, nfreq-1, 1.0, &
+                       diagonal, rhs, wind_test, cgo, 0.3, cax, depth, diss, diss0)
+            if (point == 1) then
+                expected_diagonal = diagonal
+                expected_rhs = rhs
+                expected_diss = diss
+                expected_diss0 = diss0
+            else if (any(diagonal /= expected_diagonal) .or. any(rhs /= expected_rhs) .or. &
+                     any(diss /= expected_diss) .or. any(diss0 /= expected_diss0)) then
+                error stop 'SWCAP fast and diagnostic paths differ'
+            end if
+        end do
+        if (all(diagonal == 0.25)) error stop 'SWCAP test did not exercise whitecapping'
+    end do
+    nptst = 0
 
     do scenario = 1, 4
         low = 1

@@ -294,6 +294,7 @@
 ! 13. Source text
 !
       INTEGER  IENT, ID     ,IDDUM, IS     ,ISSTOP, IT, ITER, J, SWPDIR
+      INTEGER  IS_BOT_MAX
 !
       REAL     AKN    ,XDUM   ,KD     ,SBOTEO,FACB  ,
      &         CFW    ,FW     ,CURR   ,UC    ,ABRBOT,
@@ -517,7 +518,17 @@
         ENDIF
 !
         KEEP_BUDGET = BUDGET_AT(KCGRD(1))
-        DO 700 IS = 1, ISSTOP
+        IS_BOT_MAX = ISSTOP
+        IF (.NOT.TESTFL) THEN
+          IS_BOT_MAX = 0
+          DO IS = ISSTOP, 1, -1
+            IF (KWAVE(IS,1)*DEP2(KCGRD(1)).LT.10.) THEN
+              IS_BOT_MAX = IS
+              EXIT
+            ENDIF
+          ENDDO
+        ENDIF
+        DO 700 IS = 1, IS_BOT_MAX
           KD = KWAVE(IS,1) * DEP2(KCGRD(1))
           IF ( KD .LT. 10. ) THEN
             IF (ALLOCATED(PROP_SINH2) .AND.
@@ -2486,7 +2497,7 @@
 !     WCIMPL: Implicit part of the whitecapping source-term
 !
       INTEGER, SAVE     :: IENT = 0
-      INTEGER           :: ID, IDDUM, IS, ID1, ID2
+      INTEGER           :: ID, IDDUM, IS, ID1, ID2, IKMAX
       LOGICAL           :: KEEP_BUDGET
 !
       REAL              :: A, C_BJ, HM, HRMS, N1, N2
@@ -2557,7 +2568,9 @@
         N1     = PWCAP(11)
         N2     = 2. * PWCAP(9)
         STP_RATIO_N2 = (STP_OV / STP_PM)**N2
-        DO IS = 1, MSC
+        IKMAX = MSC
+        IF (.NOT.TESTFL) IKMAX = ISSTOP
+        DO IS = 1, IKMAX
           K_RATIO = KWAVE(IS,1) / KM_WAM
           IF (N1.EQ.1.) THEN
             K_POW = K_RATIO

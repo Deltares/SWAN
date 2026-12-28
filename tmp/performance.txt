@@ -33,6 +33,7 @@ Performance-focused implementation commits, oldest first
 Format: full commit ID | author date | commit subject
 All entries in this section were authored by Wilbert Huibregtse.
 
+--migrated
 dfb66071bba81b9c99f0469e9d838db7629885f7 | 2026-07-25 | Apply the action limiter in one pass per frequency
 6f975604bce5f2e2fe5f7d1cbc2332216d9c0330 | 2026-07-25 | Clear only the extended rows of the DIA work arrays in SWSNL3
 24d7a5c7e61076cc6fc03a4f28dcab46aced3299 | 2026-07-25 | Compute the explicit DIA in SWSNL2 in fewer passes
@@ -49,10 +50,13 @@ eac013130a8687ef5a8b0f9d65fee3675806194c | 2026-11-21 | Take work out of each vi
 beeafae242c1578ca060a1b2093b34d6a578d575 | 2026-11-22 | Speed up the sweep: no dry points, fused point kernels, a tiled OpenMP wavefront
 66b794dff4c7f333036cb3548e396b5293b6d520 | 2026-11-22 | Compute in the sweep only what the run reads
 
+-- will not migrate
 d1325b307126c8e07be8661cee302186a8b96950 | 2026-11-22 | Vectorise the spectral velocities on unstructured grids
 61d1d8b999f6a845ffe1a3c1f3af751d72e0898b | 2026-11-22 | Build with LTO by default, and offer profile-guided and fixed-target builds
 3d9e2e87873451658cf9c9539b7b016bd44e6dd0 | 2026-11-22 | Ask Linux for large pages for the spectra
 c6a914f50bc2702e65d97c25043f105a85f40b0c | 2026-11-23 | Stop asking the heap for memory at every grid point, and let the DIA and the LTA use SIMD
+
+-- unmigrated
 22fedc8774da9626a19143d9608b30d7d1b08767 | 2026-11-23 | Speed up nonstationary runs: dispersion cache, SWSIP and SIMD propagation
 8586b3bb7fbc03aecadab5728c280f25f97087af | 2026-11-24 | Parallelise and speed up SWAN output calculation and spectral partitioning
 52270ec0deff854e1bfec5566e63674f854bc8ef | 2026-11-24 | Speed up spherical grids, secondary physics, MPI/hybrid scaling and calm nonstationary points
@@ -61,12 +65,16 @@ c6a914f50bc2702e65d97c25043f105a85f40b0c | 2026-11-23 | Stop asking the heap for
 22bc76d8a49bb6cdb9016fe10dc81892b4094ae0 | 2026-11-25 | Speed up nonstationary S&L runs with a changing depth, obstacles and currents
 5e6a049309f97a1fba3e9b571a982ceb965dcb78 | 2026-11-27 | Make one iteration cheaper for BSBT and S&L runs
 c04cb8de2e9f51f9753784fa4121ac9c9d940d65 | 2026-11-30 | Speed up stationary sweep kernels on the so-rp route
+
 f83ab3a3e685b77fb58d51b05c48fbf0cc3b5900 | 2026-11-30 | Cache stationary sweep geometry and refraction gradients across iterations
+
 1d6976d20b8956e6f2e051c6e30fe6b260c6ea1a | 2026-12-01 | Speed up Westhuysen, Janssen and swell-drag source kernels
 d1db809488d460ac10992d4ab374797ec5cf6b75 | 2026-12-01 | Speed up GEN3 ST6 source terms and eliminate per-point heap allocations
 ea1111fb48f58a5630f45e7aaaab2d7076082e1d | 2026-12-01 | Speed up unstructured sweeps, OpenMP scaling and MPI halo exchanges
 36d71f7dc073e383e07251bb28a584b561153c36 | 2026-12-01 | Speed up nonstationary sweeps, S&L advection and frequency-shift solvers
 6cfde02b6e536c8cbf0178eb90b828175e765f79 | 2026-12-01 | Speed up coastal wave-induced set-up runs (SETUPP, SETUP2D and caches)
+
+
 5dfae33f3e0d30d8ce58c5968f8a7b91da740cf2 | 2026-12-02 | Extend sweep cache and fast propagation paths to runs with a current
 b065687c3f964a2947d02713d7595067c9df0b47 | 2026-12-02 | Cut OpenMP barriers and memory traffic in wave-induced set-up
 81fb3e17905a5a78f064b40a95eb33616fa287de | 2026-12-02 | Speed up spectral partitioning, output integrals, and block formatting
@@ -127,3 +135,14 @@ Other timing-only and documentation commits are excluded. For detailed
 measurements, known differences and history caveats, consult the fork's
 doc/history.md, doc/speed-notes.md, benchmarks/speed-vs-upstream.md,
 doc/bug-fixes-vs-tu-delft-41.51.md and the individual commit messages.
+
+
+Some top 5 unstructured:
+Priority	Commit	Relevant workload	Fork’s four-thread result
+1	c04cb8de2e9f51f9753784fa4121ac9c9d940d65	Komen stationary sweeps, similar to bigwave2	~1.20×
+3	8586b3bb7fbc03aecadab5728c280f25f97087af	Output-heavy structured runs	~35% less total time on an ASCII-block case
+4	6cfde02b6e536c8cbf0178eb90b828175e765f79	Wave-induced SETUP	Up to 2.27× on a tested case
+
+
+2	f83ab3a3e685b77fb58d51b05c48fbf0cc3b5900	Stationary geometry caching	~10% less time, on top of #1
+5	1d6976d20b8956e6f2e051c6e30fe6b260c6ea1a	Janssen or Westhuysen physics	~15–53% less time, depending on physics
