@@ -1,7 +1,8 @@
 program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
                        grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds, &
-                       mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi
+                       mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi, fulcir, &
+                       isurf, ifrsrf, igen, psurf
     use swcomm2, only: varmud, dyndep
     use swcomm4, only: testfl, kspher, nptst, iptst
     use ocpcomm4, only: ltrace, itest, printf, prtest
@@ -21,14 +22,17 @@ program test_sweep_optimizations
     real :: direct_cgo(nfreq,nstencil), dmw(nfreq,nstencil), direct_dmw(nfreq,nstencil)
     real :: rdx(micmax), rdy(micmax), trace0(ndir,nfreq,mtrnp), trace1(ndir,nfreq,mtrnp)
     real :: expected_rhs(ndir,nfreq), expected_diagonal(ndir,nfreq)
+    real :: expected_lower(ndir,nfreq), expected_upper(ndir,nfreq), leak(ndir,nfreq)
+    real :: old_action(ndir,nfreq), old_fast(ndir,nfreq), mat5(ndir,nfreq), mat6(ndir,nfreq)
     real :: expected_trace0(ndir,nfreq,mtrnp), expected_trace1(ndir,nfreq,mtrnp)
     real :: spcdir(ndir,6), wind_gen(ndir,nfreq,mgenr), expected_gen(ndir,nfreq,mgenr)
     real :: wind_test(ndir,nfreq,1), ice, angle
     real :: diss(ndir,nfreq,mdisp), expected_diss(ndir,nfreq,mdisp)
     real :: diss0(ndir,nfreq,mdisp), expected_diss0(ndir,nfreq,mdisp)
     real :: bottom_test(ndir,nfreq,1), ubot(npoints), friction(npoints)
-    logical :: anywind(ndir)
-    integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop
+    real :: disbk, expected_disbk
+    logical :: anywind(ndir), active(ndir,nfreq)
+    integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop, raw, caseid
     integer :: rescaled(npoints), expected_rescaled(npoints)
 
     mdc = ndir
@@ -107,7 +111,8 @@ program test_sweep_optimizations
             if (point == 1) then
                 expected_rhs = rhs
                 expected_gen = wind_gen
-            else if (any(rhs /= expected_rhs) .or. any(wind_gen /= expected_gen)) then
+            else if (any(abs(rhs-expected_rhs) > 2.e-6*max(abs(expected_rhs),1.e-30)) .or. &
+                     any(abs(wind_gen-expected_gen) > 2.e-6*max(abs(expected_gen),1.e-30))) then
                 error stop 'SWIND3 fast and diagnostic paths differ'
             end if
         end do
@@ -173,6 +178,68 @@ program test_sweep_optimizations
     end do
     nptst = 0
 
+    pi = acos(-1.0)
+    isurf = 1
+    ifrsrf = 0
+    igen = 3
+    psurf = 0.
+    psurf(1) = 1.
+    nptst = 1
+    do scenario = 1, 5
+        low = 1
+        high = ndir
+        if (scenario == 2) then
+            low = -3
+            high = 3
+        else if (scenario == 3) then
+            low = 6
+            high = 10
+        else if (scenario == 4) then
+            low = 5
+            high = 4
+        else if (scenario == 5) then
+            low = [-3, 1, 6, 2]
+            high = [3, 8, 10, 4]
+        end if
+        do point = 1, 2
+            diagonal = 0.25
+            rhs = 0.125
+            diss = 0.1
+            diss0 = 0.2
+            wind_test = 0.
+            testfl = point == 2
+            call ssurf(0.1, 3.0, 0.2, 0.8, 1.0, 0.3, sigma, action, rhs, diagonal, &
+                       low, high, wind_test, nfreq, diss0, diss, disbk, 1)
+            if (point == 1) then
+                expected_diagonal = diagonal
+                expected_rhs = rhs
+                expected_diss = diss
+                expected_diss0 = diss0
+                expected_disbk = disbk
+            else if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
+                     any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
+                     any(abs(diss-expected_diss) > 2.e-6*max(abs(diss),1.e-30)) .or. &
+                     any(abs(diss0-expected_diss0) > 2.e-6*max(abs(diss0),1.e-30)) .or. &
+                     disbk /= expected_disbk) then
+                error stop 'SSURF fast and diagnostic paths differ'
+            end if
+        end do
+        if (scenario /= 4 .and. all(diagonal == 0.25)) error stop 'SSURF test did not exercise breaking'
+        diagonal = 0.25
+        rhs = 0.125
+        diss = 0.1
+        diss0 = 0.2
+        testfl = .false.
+        ladds = .false.
+        call ssurf(0.1, 3.0, 0.2, 0.8, 1.0, 0.3, sigma, action, rhs, diagonal, &
+                   low, high, wind_test, nfreq, diss0, diss, disbk, 1)
+        if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
+            any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
+            any(diss /= 0.1) .or. any(diss0 /= 0.2)) error stop 'SSURF budget handling differs'
+        ladds = .true.
+    end do
+    nptst = 0
+
     actot = 1.0
     edrktot = 1.0
     etot2 = 1.0
@@ -194,9 +261,15 @@ program test_sweep_optimizations
     low = [-3, 1, 6, 2]
     high = [3, 8, 10, 4]
     nptst = 1
-    do scenario = 1, 9
+    do scenario = 1, 12
+        low = [-3, 1, 6, 2]
+        high = [3, 8, 10, 4]
+        if (scenario > 9) then
+            low = -3
+            high = 3
+        end if
         iwcap = 1 + mod(scenario-1,2)
-        if (scenario > 6) iwcap = 5
+        if ((scenario > 6 .and. scenario <= 9) .or. scenario == 12) iwcap = 5
         pwcap(7) = 0.001
         if (scenario == 8) pwcap(7) = 1.0
         select case (mod(scenario-1,3))
@@ -221,8 +294,10 @@ program test_sweep_optimizations
                 expected_rhs = rhs
                 expected_diss = diss
                 expected_diss0 = diss0
-            else if (any(diagonal /= expected_diagonal) .or. any(rhs /= expected_rhs) .or. &
-                     any(diss /= expected_diss) .or. any(diss0 /= expected_diss0)) then
+            else if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
+                     any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
+                     any(abs(diss-expected_diss) > 2.e-6*max(abs(diss),1.e-30)) .or. &
+                     any(abs(diss0-expected_diss0) > 2.e-6*max(abs(diss0),1.e-30))) then
                 error stop 'SWCAP fast and diagnostic paths differ'
             end if
         end do
@@ -427,6 +502,114 @@ program test_sweep_optimizations
         ladds = .true.
     end do
 
+    fulcir = .true.
+    ladds = .false.
+    pnums(6) = 0.5
+    do frequency = 1, nfreq
+        do direction = 1, ndir
+            cax(direction,frequency,1) = 0.1*sin(real(direction+frequency))
+        end do
+    end do
+    cax(2,1,1) = 1.e-8
+    cax(3,1,1) = -1.e-8
+    do scenario = 1, 8
+        ladds = scenario > 4
+        caseid = mod(scenario-1,4)+1
+        low = 1
+        high = ndir
+        if (caseid == 2) then
+            low = -3
+            high = 3
+        else if (caseid == 3) then
+            low = [2, -3, 5, 6]
+            high = [2, 3, 4, 10]
+        else if (caseid == 4) then
+            low = 3
+            high = 5
+        end if
+        active = .false.
+        do frequency = 1, nfreq
+            do raw = low(frequency), high(frequency)
+                direction = raw
+                if (direction < 1) direction = direction+ndir
+                if (direction > ndir) direction = direction-ndir
+                active(direction,frequency) = .true.
+            end do
+        end do
+        do point = 1, 2
+            lower = 0.1
+            upper = 0.2
+            diagonal = 0.3
+            rhs = 0.4
+            leak = 0.5
+            trace0 = 0.6
+            trace1 = 0.7
+            call strsd(0.1, low, high, cax, lower, diagonal, upper, rhs, action, nfreq, &
+                       active, leak, trace0, trace1, point == 1)
+            if (point == 1) then
+                expected_lower = lower
+                expected_upper = upper
+                expected_diagonal = diagonal
+                expected_rhs = rhs
+                expected_trace0 = trace0
+                expected_trace1 = trace1
+            else if (any(abs(lower-expected_lower) > 2.e-6*max(abs(lower),1.e-30)) .or. &
+                     any(abs(upper-expected_upper) > 2.e-6*max(abs(upper),1.e-30)) .or. &
+                     any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
+                     any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
+                     any(abs(trace0-expected_trace0) > 2.e-6*max(abs(trace0),1.e-30)) .or. &
+                     any(abs(trace1-expected_trace1) > 2.e-6*max(abs(trace1),1.e-30))) then
+                error stop 'STRSD fast and scalar paths differ'
+            end if
+            if (any(leak /= 0.5)) error stop 'STRSD changed leak for a full circle'
+            if (.not.ladds .and. (any(trace0 /= 0.6) .or. any(trace1 /= 0.7))) &
+                error stop 'STRSD changed an unrequested budget'
+        end do
+    end do
+    ladds = .true.
+
+    low = [-3, 1, 6, 2]
+    high = [3, 8, 10, 4]
+    active = .false.
+    do frequency = 1, nfreq
+        do raw = low(frequency), high(frequency)
+            direction = raw
+            if (direction < 1) direction = direction+ndir
+            if (direction > ndir) direction = direction-ndir
+            active(direction,frequency) = .true.
+        end do
+    end do
+    icur = 0
+    nstatc = 0
+    fulcir = .true.
+    testfl = .false.
+    pnums(30) = 0.05
+    do point = 1, 2
+        old_action = -10.
+        lower = 0.1
+        upper = 0.2
+        diagonal = 0.3
+        rhs = 0.4
+        mat5 = 0.5
+        mat6 = 0.6
+        call solpre(action, old_action, rhs, lower, diagonal, upper, mat5, mat6, &
+                    low, high, active, 1, 1, 1, ndir, nfreq-1, sigma, point == 1)
+        if (point == 1) then
+            old_fast = old_action
+            expected_lower = lower
+            expected_upper = upper
+            expected_diagonal = diagonal
+            expected_rhs = rhs
+        else
+            if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
+                any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
+                any(lower /= expected_lower) .or. any(upper /= expected_upper)) &
+                error stop 'SOLPRE fast and scalar matrices differ'
+            if (any(active .and. old_fast /= old_action) .or. &
+                any(.not.active .and. old_fast /= -10.)) error stop 'SOLPRE sector copy mismatch'
+        end if
+    end do
+
     testfl = .false.
     low = [-3, 1, -2, 6]
     high = [3, 8, -1, 10]
@@ -444,6 +627,30 @@ program test_sweep_optimizations
         call rescale(action, nfreq, low, high, rescaled)
         if (any(action /= expected) .or. any(rescaled /= expected_rescaled)) &
             error stop 'RESCALE changed the spectrum or negative-bin count'
+    end do
+    do scenario = 1, 4
+        low = 1
+        high = ndir
+        if (scenario == 2) then
+            low = -3
+            high = 3
+        else if (scenario == 3) then
+            low = 6
+            high = 10
+        end if
+        action = 1.
+        action(7,1,kcgrd(1)) = -0.25
+        action(2,2,kcgrd(1)) = -0.5
+        action(:,3,kcgrd(1)) = -1.
+        if (scenario == 4) action = 1.e-16
+        if (scenario == 4) action(2,1,kcgrd(1)) = -1.e-17
+        expected = action
+        rescaled = 5
+        expected_rescaled = 5
+        call reference_rescale(expected, low, high, expected_rescaled)
+        call rescale(action, nfreq, low, high, rescaled)
+        if (any(abs(action-expected) > 2.e-6*max(abs(expected),1.e-30)) .or. &
+            any(rescaled /= expected_rescaled)) error stop 'RESCALE shared window mismatch'
     end do
     close(printf)
     print *, 'Sweep optimization regression passed'

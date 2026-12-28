@@ -3912,7 +3912,8 @@
      &         KSY               ,XCGRID            ,YCGRID            ,
      &         ITER              ,KGRPNT            ,OBREDF            ,
      &         CAX               ,CAY               ,SPCDIR            ,
-     &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1) )
+     &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1),
+     &         EXACT_SECTOR )
         ELSE
         CALL ACTION (IDCMIN      ,IDCMAX            ,SPCSIG            ,  33.09
      &         AC2               ,CAX               ,CAY               ,
@@ -3929,7 +3930,8 @@
      &         XCGRID            ,YCGRID            ,                     40.41
      &         ITER              ,KGRPNT            ,OBREDF            ,  40.41
      &         CAX1              ,CAY1              ,SPCDIR            ,  33.08
-     &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1)    40.85 33.08
+     &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1),   40.85 33.08
+     &         EXACT_SECTOR
      &                                                                 )
         ENDIF
 !TIMG        CALL SWTSTO(118)                                                  40.23
@@ -3954,7 +3956,9 @@
      &              IDTOT              ,ISTOT              ,
      &              IDDLOW             ,IDDTOP             ,
      &              ISSTOP             ,
-     &              SPCSIG                                 )              40.41 40.23
+     &              SPCSIG,
+     &              NSTATC.EQ.0 .AND. ICUR.EQ.0 .AND.
+     &              .NOT.DYNDEP .AND. FULCIR .AND. EXACT_SECTOR )        40.41 40.23
 !TIMG        CALL SWTSTO(119)                                                  40.23
 !
         IF ( IREFR.EQ.0 .AND. ITFRE.EQ.0 ) THEN
@@ -5447,7 +5451,8 @@
      &                   XCGRID     ,YCGRID     ,                         40.41
      &                   ITER       ,KGRPNT     ,OBREDF     ,             40.41
      &                   CAX1       ,CAY1       ,SPCDIR     ,             33.08
-     &                   CGO        ,TRAC0      ,TRAC1                    40.85 33.08
+     &                   CGO        ,TRAC0      ,TRAC1      ,              40.85 33.08
+     &                   EXACT_SECTOR
      &                                                      )
 !
 !****************************************************************
@@ -5675,7 +5680,7 @@
       REAL  :: TRAC0 (1:MDC,1:MSC,1:MTRNP)                                40.85
       REAL  :: TRAC1 (1:MDC,1:MSC,1:MTRNP)                                40.85
 !
-      LOGICAL  ANYBLK(MDC,MSC)     ,ANYBIN(MDC,MSC)
+      LOGICAL  ANYBLK(MDC,MSC)     ,ANYBIN(MDC,MSC), EXACT_SECTOR
 !
       INTEGER NDISP
       LOGICAL WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
@@ -5798,7 +5803,8 @@
             CALL STRSD (DDIR    ,IDCMIN  ,
      &                  IDCMAX  ,CAD     ,IMATLA  ,IMATDA  ,IMATUA  ,
      &                  IMATRA  ,AC2     ,ISSTOP  ,
-     &                  ANYBIN  ,LEAKC1  ,TRAC0   ,TRAC1            )     40.85 40.41 30.21
+     &                  ANYBIN  ,LEAKC1  ,TRAC0   ,TRAC1   ,
+     &                  EXACT_SECTOR )                                    40.85 40.41 30.21
          ELSE IF ( PROPFL.EQ.1 ) THEN                                     40.23
             CALL SWFLXD (CAD, IMATLA, IMATDA, IMATUA, IMATRA,             40.23
      &                   AC2, DDIR, ANYBIN, LEAKC1, IDCMIN,               40.23
@@ -6422,7 +6428,7 @@
      &                   IDTOT       ,ISTOT       ,
      &                   IDDLOW      ,IDDTOP      ,
      &                   ISSTOP      ,
-     &                   SPCSIG                   )                       40.41 40.23
+     &                   SPCSIG      ,COPY_SECTOR              )          40.41 40.23
 !
 !****************************************************************
 !
@@ -6553,7 +6559,9 @@
       INTEGER  IS      ,ID      ,IDDUM   ,
      &         IDDLOW  ,
      &         IDDTOP  ,IDTOT   ,ISTOT   ,ISSTOP
-      REAL     ALFA                                                       40.23
+      INTEGER  FIRST, LAST, ISEG, NSEG, SEG_LO(2), SEG_HI(2)
+      REAL     ALFA, ASIG                                                 40.23
+      LOGICAL  COPY_SECTOR, FAST_COPY, DO_ALFA
 !
       SAVE IENT
       DATA IENT/0/
@@ -6562,6 +6570,55 @@
 !     --- apply under-relaxation approach, if requested
 !
       ALFA = PNUMS(30)                                                    40.41
+      DO_ALFA = ALFA.GT.0. .AND. NSTATC.EQ.0
+      FAST_COPY = COPY_SECTOR .AND. ICUR.EQ.0 .AND. FULCIR
+      IF (FAST_COPY) THEN
+        DO IS = 1, MSC
+          IF (IDCMIN(IS).LE.IDCMAX(IS)) THEN
+            IF (IDCMIN(IS).LT.1-MDC .OR. IDCMAX(IS).GT.2*MDC
+     &          .OR. IDCMAX(IS)-IDCMIN(IS).GE.MDC)
+     &        FAST_COPY = .FALSE.
+          ENDIF
+        ENDDO
+      ENDIF
+      IF (FAST_COPY) THEN
+        DO IS = 1, MSC
+          FIRST = IDCMIN(IS)
+          LAST = IDCMAX(IS)
+          IF (FIRST.GT.LAST) CYCLE
+          IF (FIRST.LT.1) FIRST = FIRST+MDC
+          IF (FIRST.GT.MDC) FIRST = FIRST-MDC
+          IF (LAST.LT.1) LAST = LAST+MDC
+          IF (LAST.GT.MDC) LAST = LAST-MDC
+          NSEG = 1
+          SEG_LO(1) = FIRST
+          SEG_HI(1) = LAST
+          IF (FIRST.GT.LAST) THEN
+            NSEG = 2
+            SEG_HI(1) = MDC
+            SEG_LO(2) = 1
+            SEG_HI(2) = LAST
+          ENDIF
+          IF (DO_ALFA .AND. IS.LE.ISSTOP) THEN
+            ASIG = ALFA*SPCSIG(IS)
+            DO ISEG = 1, NSEG
+!$OMP SIMD
+              DO ID = SEG_LO(ISEG), SEG_HI(ISEG)
+                AC2OLD(ID,IS) = AC2(ID,IS,KCGRD(1))
+                IMATDA(ID,IS) = IMATDA(ID,IS)+ASIG
+                IMATRA(ID,IS) = IMATRA(ID,IS)+
+     &                          ASIG*AC2(ID,IS,KCGRD(1))
+              ENDDO
+            ENDDO
+          ELSE
+            DO ISEG = 1, NSEG
+              AC2OLD(SEG_LO(ISEG):SEG_HI(ISEG),IS) =
+     &          AC2(SEG_LO(ISEG):SEG_HI(ISEG),IS,KCGRD(1))
+            ENDDO
+          ENDIF
+        ENDDO
+        GOTO 6100
+      ENDIF
       IF (ALFA.GT.0. .AND. NSTATC.EQ.0) THEN                              40.41
          DO IS = 1, ISSTOP
             DO IDDUM = IDCMIN(IS), IDCMAX(IS)
@@ -6609,6 +6666,7 @@
 !
 !     *** test output ***
 !
+ 6100 CONTINUE
       IF ( TESTFL .AND. ITEST .GE. 70 ) THEN
         WRITE (PRINTF,6120) IXCGRD(1)+MXF-2, IYCGRD(1)+MYF-2              40.30
  6120   FORMAT (' SOLPRE: Matrix values for point:', 2I5)
@@ -8771,6 +8829,7 @@
 !         IDDUM      uncorrected counter of direction
 !
       INTEGER  IS      ,ID      ,IDDUM,   IENT, FIRST, LAST
+      INTEGER  SEG_LO(2), SEG_HI(2), NSEG, ISEG, NNEG
 !
 !         ATOT       integral of action density for one frequency
 !         ATOTP      integral of positive action density for one frequency
@@ -8780,7 +8839,7 @@
 !
 !         NEGVAL      if True, there are negative values in the spectrum
 !
-      LOGICAL  NEGVAL
+      LOGICAL  NEGVAL, SAME_RANGE
 !
       SAVE IENT
       DATA IENT/0/
@@ -8789,6 +8848,70 @@
 !     *** if negative action density occur rescale with a factor ***
 !     *** only the sector computed is rescaled !!                ***
 !
+      SAME_RANGE = ISSTOP.GT.0
+      IF (SAME_RANGE) THEN
+        FIRST = IDCMIN(1)
+        LAST = IDCMAX(1)
+        SAME_RANGE = FIRST.LE.LAST .AND. FIRST.GE.1-MDC .AND.
+     &               LAST.LE.2*MDC .AND. LAST-FIRST.LT.MDC
+        DO IS = 2, ISSTOP
+          IF (IDCMIN(IS).NE.FIRST .OR. IDCMAX(IS).NE.LAST)
+     &      SAME_RANGE = .FALSE.
+        ENDDO
+      ENDIF
+      IF (SAME_RANGE) THEN
+        IF (FIRST.LT.1) FIRST = FIRST + MDC
+        IF (FIRST.GT.MDC) FIRST = FIRST - MDC
+        IF (LAST.LT.1) LAST = LAST + MDC
+        IF (LAST.GT.MDC) LAST = LAST - MDC
+        NSEG = 1
+        SEG_LO(1) = FIRST
+        SEG_HI(1) = LAST
+        IF (FIRST.GT.LAST) THEN
+          NSEG = 2
+          SEG_HI(1) = MDC
+          SEG_LO(2) = 1
+          SEG_HI(2) = LAST
+        ENDIF
+        NNEG = 0
+        DO IS = 1, ISSTOP
+          NEGVAL = .FALSE.
+          DO ISEG = 1, NSEG
+            IF (ANY(AC2(SEG_LO(ISEG):SEG_HI(ISEG),IS,
+     &                  KCGRD(1)).LT.0.)) NEGVAL = .TRUE.
+          ENDDO
+          IF (.NOT.NEGVAL) CYCLE
+          ATOT = 0.
+          ATOTP = 0.
+          DO ISEG = 1, NSEG
+            DO ID = SEG_LO(ISEG), SEG_HI(ISEG)
+              ATOT = ATOT + AC2(ID,IS,KCGRD(1))
+              IF (AC2(ID,IS,KCGRD(1)).LT.0.) THEN
+                NNEG = NNEG + 1
+              ELSE
+                ATOTP = ATOTP + AC2(ID,IS,KCGRD(1))
+              ENDIF
+            ENDDO
+          ENDDO
+          IF (ATOTP.LT.1.E-15) ATOTP = 1.E-15
+          FACTOR = ATOT / ATOTP
+          DO ISEG = 1, NSEG
+!$OMP SIMD
+            DO ID = SEG_LO(ISEG), SEG_HI(ISEG)
+              IF (AC2(ID,IS,KCGRD(1)).LT.0.)
+     &          AC2(ID,IS,KCGRD(1)) = 0.
+              IF (FACTOR.GE.0.)
+     &          AC2(ID,IS,KCGRD(1)) =
+     &             FACTOR*AC2(ID,IS,KCGRD(1))
+            ENDDO
+          ENDDO
+          IF (ITEST.GE.120 .AND. TESTFL)
+     &      WRITE(PRINTF,171) IXCGRD(1)+MXF-2, IYCGRD(1)+MYF-2,
+     &                        IS, FACTOR, ATOT, ATOTP
+        ENDDO
+        NRSCAL(KCGRD(1)) = NRSCAL(KCGRD(1)) + NNEG
+        RETURN
+      ENDIF
       DO 180 IS = 1 , ISSTOP
         FIRST = IDCMIN(IS)
         LAST = IDCMAX(IS)

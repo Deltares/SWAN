@@ -1380,8 +1380,15 @@
       INTEGER   WWINT(*)         ,
      &          IDCMIN(MSC)      ,
      &          IDCMAX(MSC)
+      INTEGER   J_LO, J_HI, NTAIL, K, N_IS, N_ID, D_MAX
+      INTEGER   JP_LO, JP_HI, JM_LO, JM_HI, K_OFF, ID_SHIFT
+      INTEGER   ID_MAP(96)
+      INTEGER   NSEG, ISEG, IDFIRST(2), IDLAST(2)
+      REAL      TAIL_FAC(64), UP(64,64), UM(64,64), U_TOP, SIG_J
+      REAL      WISP, WISP1, WIDP, WIDP1
+      REAL      WISM, WISM1, WIDM, WIDM1
 !
-      LOGICAL   PERCIR
+      LOGICAL   PERCIR, SAME_WINDOW
 !
       SAVE IENT
       DATA IENT/0/
@@ -1471,24 +1478,110 @@
 !     *** Prepare auxiliary spectrum               ***
 !     *** set action original spectrum in array UE ***
 !
-      DO IDDUM = IDLOW - IIID , IDHGH + IIID
-        ID = MOD ( IDDUM - 1 + MDC , MDC ) + 1
-        DO IS = 1, MSC
-          UE(IS,IDDUM) = AC2(ID,IS,KCGRD(1)) * SPCSIG(IS) * JACOBI        30.72
+      J_LO = IDLOW - IIID
+      J_HI = IDHGH + IIID
+      N_ID = J_HI - J_LO + 1
+      IF (N_ID.GE.1 .AND. N_ID.LE.96) THEN
+        DO K = 1, N_ID
+          ID_MAP(K) = MOD(J_LO+K-2+MDC,MDC) + 1
         ENDDO
-      ENDDO
+        DO IS = 1, MSC
+          SIG_J = SPCSIG(IS) * JACOBI
+          DO K = 1, N_ID
+            UE(IS,J_LO+K-1) = AC2(ID_MAP(K),IS,KCGRD(1)) * SIG_J
+          ENDDO
+        ENDDO
+      ELSE
+        DO IDDUM = J_LO, J_HI
+          ID = MOD(IDDUM-1+MDC,MDC) + 1
+          DO IS = 1, MSC
+            UE(IS,IDDUM) = AC2(ID,IS,KCGRD(1))*SPCSIG(IS)*JACOBI
+          ENDDO
+        ENDDO
+      ENDIF
 !
 !     *** set values in the areas 2 for IS > MSC+1 ***
 !
-      DO ID = IDLOW - IIID , IDHGH + IIID
-        DO IS = MSC+1, ISHGH
-          UE (IS,ID) = UE(IS-1,ID) * FACHFR
+      NTAIL = ISHGH - MSC
+      IF (NTAIL.GE.1 .AND. NTAIL.LE.64) THEN
+        TAIL_FAC(1) = FACHFR
+        DO K = 2, NTAIL
+          TAIL_FAC(K) = TAIL_FAC(K-1) * FACHFR
         ENDDO
-      ENDDO
+        DO ID = J_LO, J_HI
+          U_TOP = UE(MSC,ID)
+!$OMP SIMD
+          DO K = 1, NTAIL
+            UE(MSC+K,ID) = U_TOP * TAIL_FAC(K)
+          ENDDO
+        ENDDO
+      ELSE
+        DO ID = J_LO, J_HI
+          DO IS = MSC+1, ISHGH
+            UE(IS,ID) = UE(IS-1,ID) * FACHFR
+          ENDDO
+        ENDDO
+      ENDIF
 !
 !     *** Calculate interactions      ***
 !     *** Energy at interacting bins  ***
 !
+      N_IS = ISCHG - ISCLW + 1
+      D_MAX = MAX(IDP, IDP1, IDM, IDM1)
+      IF (N_IS.GE.1 .AND. N_IS.LE.64 .AND.
+     &    N_ID.GE.1 .AND. N_ID.LE.64 .AND.
+     &    IDCLOW-D_MAX.GE.J_LO .AND. IDCHGH+D_MAX.LE.J_HI) THEN
+        WISP = AWG1 + AWG2
+        WISP1 = AWG3 + AWG4
+        WIDP = AWG1 + AWG3
+        WIDP1 = AWG2 + AWG4
+        WISM = AWG5 + AWG6
+        WISM1 = AWG7 + AWG8
+        WIDM = AWG5 + AWG7
+        WIDM1 = AWG6 + AWG8
+        K_OFF = ISCLW - 1
+        ID_SHIFT = 1 - J_LO
+        JP_LO = IDCLOW - MAX(IDP,IDP1)
+        JP_HI = IDCHGH + MAX(IDP,IDP1)
+        DO ID = JP_LO, JP_HI
+!$OMP SIMD
+          DO K = 1, N_IS
+            UP(K,ID+ID_SHIFT) = WISP*UE(K_OFF+K+ISP1,ID) +
+     &                           WISP1*UE(K_OFF+K+ISP,ID)
+          ENDDO
+        ENDDO
+        JM_LO = IDCLOW - MAX(IDM,IDM1)
+        JM_HI = IDCHGH + MAX(IDM,IDM1)
+        DO ID = JM_LO, JM_HI
+!$OMP SIMD
+          DO K = 1, N_IS
+            UM(K,ID+ID_SHIFT) = WISM*UE(K_OFF+K+ISM1,ID) +
+     &                           WISM1*UE(K_OFF+K+ISM,ID)
+          ENDDO
+        ENDDO
+        DO ID = IDCLOW, IDCHGH
+!$OMP SIMD PRIVATE(IS,E00,EP1,EM1,EP2,EM2,FACTOR,SA1A,SA1B,SA2A,SA2B)
+          DO K = 1, N_IS
+            IS = K_OFF + K
+            E00 = UE(IS,ID)
+            EP1 = WIDP*UP(K,ID+IDP1+ID_SHIFT) +
+     &            WIDP1*UP(K,ID+IDP+ID_SHIFT)
+            EM1 = WIDM*UM(K,ID-IDM1+ID_SHIFT) +
+     &            WIDM1*UM(K,ID-IDM+ID_SHIFT)
+            EP2 = WIDP*UP(K,ID-IDP1+ID_SHIFT) +
+     &            WIDP1*UP(K,ID-IDP+ID_SHIFT)
+            EM2 = WIDM*UM(K,ID+IDM1+ID_SHIFT) +
+     &            WIDM1*UM(K,ID+IDM+ID_SHIFT)
+            FACTOR = CONS * AF11(IS) * E00
+            SA1A = E00*(EP1*DAL1+EM1*DAL2)*PQUAD(2)
+            SA1B = SA1A-EP1*EM1*DAL3*PQUAD(2)
+            SA2A = E00*(EP2*DAL1+EM2*DAL2)*PQUAD(2)
+            SA2B = SA2A-EP2*EM2*DAL3*PQUAD(2)
+            SA1(IS,ID) = FACTOR*SA1B
+            SA2(IS,ID) = FACTOR*SA2B
+          ENDDO
+        ENDDO
+      ELSE
       DO ID = IDCLOW , IDCHGH
 !$OMP SIMD PRIVATE(E00,EP1,EM1,EP2,EM2,FACTOR,SA1A,SA1B,SA2A,SA2B)
         DO IS = ISCLW, ISCHG
@@ -1526,6 +1619,7 @@
 !
         ENDDO
       ENDDO
+      ENDIF
 !
 !     Recompute diagnostic scalars only when detailed tracing is enabled.
 !
@@ -1603,6 +1697,38 @@
 !
 !     *** Store results according to Patankar rules. ***
 !
+      SAME_WINDOW = .NOT.TESTFL .AND. ISSTOP.GT.0
+      IF (SAME_WINDOW) THEN
+        IF (IDCMIN(1).LE.IDCMAX(1)) THEN
+          IF (IDCMIN(1).LT.1-MDC .OR. IDCMAX(1).GT.2*MDC .OR.
+     &        IDCMAX(1)-IDCMIN(1).GE.MDC) SAME_WINDOW = .FALSE.
+        ENDIF
+        DO IS = 2, ISSTOP
+          IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
+     &        IDCMAX(IS).NE.IDCMAX(1)) SAME_WINDOW = .FALSE.
+        ENDDO
+      ENDIF
+      IF (SAME_WINDOW) THEN
+        CALL SWDIRSEG(IDCMIN(1),IDCMAX(1),NSEG,IDFIRST,IDLAST)
+        DO I = 1, ISSTOP
+          SIGPI = SPCSIG(I)*JACOBI
+          DO ISEG = 1, NSEG
+!$OMP SIMD
+            DO ID = IDFIRST(ISEG), IDLAST(ISEG)
+              IF (SFNL(I,ID).GT.0.) THEN
+                IMATRA(ID,I) = IMATRA(ID,I) + SFNL(I,ID)/SIGPI
+                REDC0(ID,I,1) = REDC0(ID,I,1) + SFNL(I,ID)/SIGPI
+              ELSE
+                IMATDA(ID,I) = IMATDA(ID,I) - SFNL(I,ID) /
+     &                         MAX(1.E-18,AC2(ID,I,KCGRD(1))*SIGPI)
+                REDC1(ID,I,1) = REDC1(ID,I,1) + SFNL(I,ID) /
+     &                         MAX(1.E-18,AC2(ID,I,KCGRD(1))*SIGPI)
+              ENDIF
+            ENDDO
+          ENDDO
+        ENDDO
+        GOTO 9200
+      ENDIF
       DO I = 1, ISSTOP
         SIGPI = SPCSIG(I) * JACOBI                                        30.72
         ID = MOD ( IDCMIN(I) - 2 + MDC , MDC ) + 1
@@ -1622,6 +1748,7 @@
 !
         ENDDO
       ENDDO
+ 9200 CONTINUE
 !
 !     *** test output ***
 !

@@ -1,7 +1,7 @@
 program test_dia_workspace
     use swcomm3, only: mdc, msc, mcgrd, mdc4mi, mdc4ma, msc4mi, msc4ma, &
                        mreds, kcgrd, pi, pquad
-    use swcomm4, only: nptst, testfl
+    use swcomm4, only: nptst, testfl, iptst
     use ocpcomm4, only: ltrace, itest
     use m_snl4, only: af11
     implicit none
@@ -17,8 +17,10 @@ program test_dia_workspace
     real :: plot_s(ndir,nfreq,1), plot_d(ndir,nfreq,1)
     real :: ref_a(ndir,nfreq), ref_d(ndir,nfreq), ref_mem(ndir,nfreq,1)
     real :: ref_red0(ndir,nfreq,mreds), ref_red1(ndir,nfreq,mreds), poison
+    real :: x, cons, e00, ep1, em1, ep2, em2, factor, expected1, expected2
+    real :: tail_reference
     integer :: wwint(20), idmin(nfreq), idmax(nfreq)
-    integer :: method, sector, run, i, j, iddlow, iddtop, failures
+    integer :: method, sector, run, i, j, iddlow, iddtop, failures, idlo, idhi, extension
 
     mdc = ndir
     msc = nfreq
@@ -29,12 +31,13 @@ program test_dia_workspace
     msc4ma = fhi
     kcgrd(1) = 1
     nptst = 1
+    iptst = 1
     testfl = .false.
     ltrace = .false.
     itest = 0
     pi = acos(-1.0)
     pquad = 0.0
-    pquad(2:5) = [1.0, 1.0, 1.0, -1.0]
+    pquad(2:5) = [0.61, 1.0, 1.0, -1.0]
     allocate(af11(flo:fhi))
     af11 = 1.0
     sigma = [(0.5 + 0.1*i, i=1,nfreq)]
@@ -44,7 +47,7 @@ program test_dia_workspace
         end do
     end do
     depth = 10.0
-    weights = 0.25
+    weights = [0.21, 0.09, 0.49, 0.21, 0.08, 0.32, 0.12, 0.48]
     squared = weights**2
     failures = 0
 
@@ -68,6 +71,7 @@ program test_dia_workspace
                             iddlow-2, iddtop+2]
 
             do run = 1, 2
+                testfl = method == 2 .and. run == 2
                 poison = 0.0
                 if (run == 2) poison = -9876.0
                 ue = poison
@@ -98,6 +102,44 @@ program test_dia_workspace
                     call swsnl2(iddlow, iddtop, wwint, weights, ue, sa1, nfreq, sa2, &
                         sigma, 0.1, 0.7, 0.8, 1.2, sfnl, depth, ac2, 0.2, red0, &
                         red1, matrix_d, matrix_a, 0.8, plot_s, idmin, idmax)
+                    extension = 0
+                    idlo = 1
+                    idhi = ndir
+                    if (sector == 2) then
+                        extension = 2
+                        idlo = wwint(13)
+                        idhi = wwint(14)
+                    end if
+                    x = max(0.75*depth(1)*0.2, 0.5)
+                    cons = 0.1*(1.0+pquad(3)/x*(1.0-pquad(4)*x)*exp(pquad(5)*x))
+                    do j = wwint(13)-extension, wwint(14)+extension
+                        tail_reference = ue(nfreq,j)
+                        do i = nfreq+1, fhi
+                            tail_reference = tail_reference*0.8
+                            if (abs(ue(i,j)-tail_reference) > &
+                                2.e-6*max(abs(tail_reference),1.e-30)) &
+                                error stop 'DIA2 tail mismatch'
+                        end do
+                    end do
+                    do j = idlo, idhi
+                        do i = 1, 8
+                            e00 = ue(i,j)
+                            ep1 = weights(1)*ue(i+2,j+2)+weights(2)*ue(i+2,j+1)+ &
+                                  weights(3)*ue(i+1,j+2)+weights(4)*ue(i+1,j+1)
+                            ep2 = weights(1)*ue(i+2,j-2)+weights(2)*ue(i+2,j-1)+ &
+                                  weights(3)*ue(i+1,j-2)+weights(4)*ue(i+1,j-1)
+                            em1 = weights(5)*ue(i-2,j-2)+weights(6)*ue(i-2,j-1)+ &
+                                  weights(7)*ue(i-1,j-2)+weights(8)*ue(i-1,j-1)
+                            em2 = weights(5)*ue(i-2,j+2)+weights(6)*ue(i-2,j+1)+ &
+                                  weights(7)*ue(i-1,j+2)+weights(8)*ue(i-1,j+1)
+                            factor = cons*af11(i)*e00
+                            expected1 = factor*(e00*(ep1*0.7+em1*0.8)*pquad(2)-ep1*em1*1.2*pquad(2))
+                            expected2 = factor*(e00*(ep2*0.7+em2*0.8)*pquad(2)-ep2*em2*1.2*pquad(2))
+                            if (abs(sa1(i,j)-expected1) > 2.e-5*max(abs(expected1),1.e-15) .or. &
+                                abs(sa2(i,j)-expected2) > 2.e-5*max(abs(expected2),1.e-15)) &
+                                error stop 'DIA2 interaction mismatch'
+                        end do
+                    end do
                 case (3)
                     call swsnl3(wwint, weights, ue, sa1, sa2, sigma, 0.1, 0.7, 0.8, &
                         1.2, sfnl, depth, ac2, 0.2, memnl, 0.8)
@@ -115,9 +157,17 @@ program test_dia_workspace
                     ref_red1 = red1
                     ref_mem = memnl
                 else
-                    if (any(matrix_a /= ref_a) .or. any(matrix_d /= ref_d) .or. &
-                        any(red0 /= ref_red0) .or. any(red1 /= ref_red1) .or. &
-                        any(memnl /= ref_mem)) then
+                    if (method == 2) then
+                        if (any(abs(matrix_a-ref_a) > 2.e-6*max(abs(ref_a),1.e-30)) .or. &
+                            any(abs(matrix_d-ref_d) > 2.e-6*max(abs(ref_d),1.e-30)) .or. &
+                            any(abs(red0-ref_red0) > 2.e-6*max(abs(ref_red0),1.e-30)) .or. &
+                            any(abs(red1-ref_red1) > 2.e-6*max(abs(ref_red1),1.e-30))) then
+                            print *, 'DIA2 fast/diagnostic mismatch:', sector
+                            failures = failures + 1
+                        end if
+                    else if (any(matrix_a /= ref_a) .or. any(matrix_d /= ref_d) .or. &
+                             any(red0 /= ref_red0) .or. any(red1 /= ref_red1) .or. &
+                             any(memnl /= ref_mem)) then
                         print *, 'Workspace initialization mismatch:', method, sector
                         failures = failures + 1
                     end if

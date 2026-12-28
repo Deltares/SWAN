@@ -39,6 +39,8 @@ to run it independently.
 The `swan_dia_workspace` test checks that all three DIA variants produce the
 same sources with cleared and poisoned work arrays. It covers sector sweeps
 and full-circle sweeps with wrapped frequency-dependent direction windows.
+For DIA2 it also checks the factored interactions and frequency tail against
+direct expressions.
 Build `swan_dia_workspace_test` and run
 `ctest --test-dir <build> -R "^swan_dia_workspace$"` to run it independently.
 
@@ -58,6 +60,9 @@ dry points and reflective obstacles. It also checks uniform-wind caching with
 different drag formulations and consecutive computations with different winds.
 It checks bottom-motion outputs for both BLOCK and TABLE, Collins friction,
 and ST6 swell dissipation against the test-point fallback.
+Wave-height, period, and bottom-motion outputs are compared exactly;
+convergence fields allow an absolute difference of 1.1e-5. Repeated
+four-thread sweep outputs must still be identical.
 Pass `--baseline <executable>` for an additional pre-change comparison. Run it with
 `ctest --test-dir <build> -R "^swan_structured_wavefront$"`.
 
@@ -65,6 +70,8 @@ The `swan_budget_points` integration test compares sparse budget requests with
 a full-grid budget for regular, curvilinear, current-driven, and nonstationary
 grids using four threads, and checks the test-point fallback. Run it with
 `ctest --test-dir <build> -R "^swan_budget_points$"`.
+Its optional `--baseline` comparison requires byte-identical output and can
+fail when floating-point optimizations change the last printed digits.
 
 The `swan_exchange_points` test checks the MPI exchange-point mapping,
 including multiple neighbours, duplicate addresses, and an empty exchange.
@@ -76,8 +83,9 @@ The `swan_sweep_optimizations` test also checks cached dispersion against
 direct calculation, including dry points and cache reset.
 It covers both clear-water and variable-mud dispersion, cached bottom-motion
 factors, wrapped rescaling windows, and Cartesian SORDUP against its diagnostic
-path. It also compares SWIND3's no-wind early exit with the diagnostic path,
-including wrapped and frequency-dependent windows, ice, and budget output.
+path. It also compares optimized wind, bottom friction, surf breaking,
+whitecapping, refraction, solver preparation, and rescaling with reference
+paths, including wrapped windows and budget output.
 
 ## Fortran coding profile and compatibility
 

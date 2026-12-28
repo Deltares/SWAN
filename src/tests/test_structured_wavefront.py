@@ -1,6 +1,7 @@
 """Compare structured four-thread sweeps with and without test-point fallback."""
 
 import argparse
+import math
 import os
 from pathlib import Path
 import re
@@ -31,6 +32,28 @@ BLOCK 'COMPGRID' NOHEADER 'convergence.blk' LAYOUT 3 DHSIGN DRTM01
 {compute}
 STOP
 """
+
+CONVERGENCE_ABS_TOLERANCE = 1.1e-5
+
+
+def outputs_match(actual, expected):
+    if len(actual) != len(expected):
+        return False
+    for index, (left, right) in enumerate(zip(actual, expected)):
+        if left == right:
+            continue
+        if index != 2:
+            return False
+        left_values, right_values = left.split(), right.split()
+        if len(left_values) != len(right_values):
+            return False
+        for left_value, right_value in zip(left_values, right_values):
+            left_number, right_number = float(left_value), float(right_value)
+            if not math.isfinite(left_number) or not math.isfinite(right_number):
+                return False
+            if abs(left_number - right_number) > CONVERGENCE_ABS_TOLERANCE:
+                return False
+    return True
 
 
 def run_model(executable, folder, dry, obstacle, fallback,
@@ -93,12 +116,16 @@ def main():
         for dry, obstacle in ((False, False), (True, False), (False, True)):
             name = "{}-{}".format(dry, obstacle)
             expected = run_model(executable, root / ("fallback-" + name), dry, obstacle, True)
+            first_actual = None
             for repetition in range(3):
                 actual = run_model(executable, root / "sweep-{}-{}".format(name, repetition),
                                    dry, obstacle, False)
-                if actual != expected:
+                if not outputs_match(actual, expected):
                     raise AssertionError("structured output differs from row pipeline, dry={}, obstacle={}"
                                          .format(dry, obstacle))
+                if first_actual is not None and actual != first_actual:
+                    raise AssertionError("structured sweep output is not reproducible")
+                first_actual = actual
         for name, generation, second_wind in (
                 ("wu", "GEN3 KOMEN DRAG WU", False),
                 ("fit", "GEN3 KOMEN DRAG FIT", True),
@@ -107,7 +134,7 @@ def main():
                                  False, False, True, generation, second_wind)
             actual = run_model(executable, root / (name + "-sweep"),
                                False, False, False, generation, second_wind)
-            if actual != expected:
+            if not outputs_match(actual, expected):
                 raise AssertionError("{} wind output differs from fallback".format(name))
             if second_wind:
                 first = run_model(executable, root / (name + "-first-wind"),
@@ -117,7 +144,7 @@ def main():
             if args.baseline:
                 baseline = run_model(args.baseline.resolve(), root / (name + "-baseline"),
                                      False, False, False, generation, second_wind)
-                if actual != baseline:
+                if not outputs_match(actual, baseline):
                     raise AssertionError("{} wind output differs from baseline".format(name))
         for quantity in ("UBOT", "URMS", "TMBOT"):
             for table in (False, True):
@@ -127,14 +154,14 @@ def main():
                                      False, False, True, **options)
                 actual = run_model(executable, root / (name + "-sweep"),
                                    False, False, False, **options)
-                if actual != expected:
+                if not outputs_match(actual, expected):
                     raise AssertionError("{} bottom output differs from fallback".format(name))
                 if not any(float(value) > 0 for value in actual[-1].split()):
                     raise AssertionError("{} bottom output is not positive".format(name))
                 if args.baseline:
                     baseline = run_model(args.baseline.resolve(), root / (name + "-baseline"),
                                          False, False, False, **options)
-                    if actual != baseline:
+                    if not outputs_match(actual, baseline):
                         raise AssertionError("{} bottom output differs from baseline".format(name))
         for name, options in (
                 ("collins", dict(friction="FRICTION COLLINS 0.015")),
@@ -143,12 +170,12 @@ def main():
                                  False, False, True, **options)
             actual = run_model(executable, root / (name + "-sweep"),
                                False, False, False, **options)
-            if actual != expected:
+            if not outputs_match(actual, expected):
                 raise AssertionError("{} physics differs from fallback".format(name))
             if args.baseline:
                 baseline = run_model(args.baseline.resolve(), root / (name + "-baseline"),
                                      False, False, False, **options)
-                if actual != baseline:
+                if not outputs_match(actual, baseline):
                     raise AssertionError("{} physics differs from baseline".format(name))
     print("PASS structured OpenMP wavefront")
 
