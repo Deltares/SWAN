@@ -1,8 +1,9 @@
 program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
-                       grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds
+                       grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds, &
+                       mgenr, pwind, icewind, idrag
     use swcomm2, only: varmud, dyndep
-    use swcomm4, only: testfl, kspher, nptst
+    use swcomm4, only: testfl, kspher, nptst, iptst
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
     use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2, prop_sinh2kd
@@ -20,7 +21,10 @@ program test_sweep_optimizations
     real :: rdx(micmax), rdy(micmax), trace0(ndir,nfreq,mtrnp), trace1(ndir,nfreq,mtrnp)
     real :: expected_rhs(ndir,nfreq), expected_diagonal(ndir,nfreq)
     real :: expected_trace0(ndir,nfreq,mtrnp), expected_trace1(ndir,nfreq,mtrnp)
-    integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point
+    real :: spcdir(ndir,6), wind_gen(ndir,nfreq,mgenr), expected_gen(ndir,nfreq,mgenr)
+    real :: wind_test(ndir,nfreq,1), ice, angle
+    logical :: anywind(ndir)
+    integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop
     integer :: rescaled(npoints), expected_rescaled(npoints)
 
     mdc = ndir
@@ -36,6 +40,82 @@ program test_sweep_optimizations
     ladds = .true.
     open(newunit=printf, status='scratch')
     prtest = printf
+
+    sigma = [0.4, 0.6, 0.9, 1.2]
+    wave = 1.0
+    action = 1.0
+    pwind(9) = 0.0013
+    icewind = 0.25
+    nptst = 1
+    iptst = 1
+    itest = 0
+    spcdir = 0.
+    do direction = 1, ndir
+        angle = 2.0*acos(-1.0)*real(direction-1)/real(ndir)
+        spcdir(direction,1) = angle
+        spcdir(direction,2) = cos(angle)
+        spcdir(direction,3) = sin(angle)
+    end do
+    do scenario = 1, 11
+        low = 1
+        high = ndir
+        anywind = .true.
+        ladds = .true.
+        idrag = 2
+        ice = 0.
+        wind_stop = nfreq
+        if (scenario == 1) anywind = .false.
+        if (scenario == 3) then
+            low = -3
+            high = 3
+            anywind = [.true., .false., .true., .false., .true., .true., .false., .true.]
+        else if (scenario == 4) then
+            low = [-3, 1, 2, -2]
+            high = [3, 7, 2, 4]
+        else if (scenario == 5) then
+            ladds = .false.
+        else if (scenario == 6) then
+            ladds = .false.
+            idrag = 6
+        else if (scenario == 7) then
+            ice = 0.6
+        else if (scenario == 8) then
+            low = 2
+            high = 4
+            anywind = [.true., .false., .false., .false., .true., .true., .true., .true.]
+        else if (scenario == 9) then
+            low = 5
+            high = 4
+        else if (scenario == 10) then
+            wind_stop = 0
+        else if (scenario == 11) then
+            low = 6
+            high = 10
+            anywind = [.true., .true., .false., .false., .false., .true., .false., .true.]
+        end if
+        do point = 1, 2
+            rhs = 0.125
+            wind_gen = 0.25
+            wind_test = 0.
+            testfl = point == 2
+            call swind3(sigma, 0.3, wave, rhs, wind_gen, low, high, action, 1.0, &
+                        1.0, wind_test, wind_stop, spcdir, anywind, ice)
+            if (point == 1) then
+                expected_rhs = rhs
+                expected_gen = wind_gen
+            else if (any(rhs /= expected_rhs) .or. any(wind_gen /= expected_gen)) then
+                error stop 'SWIND3 fast and diagnostic paths differ'
+            end if
+        end do
+        if (scenario == 1 .or. scenario == 8 .or. scenario == 9 .or. scenario == 10) then
+            if (any(rhs /= 0.125) .or. any(wind_gen /= 0.25)) &
+                error stop 'SWIND3 changed a sweep without wind input'
+        else if (all(rhs == 0.125)) then
+            error stop 'SWIND3 test did not exercise active wind input'
+        end if
+    end do
+    nptst = 0
+    ladds = .true.
 
     do scenario = 1, 4
         low = 1

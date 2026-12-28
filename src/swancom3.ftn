@@ -2055,7 +2055,7 @@
       INTEGER IDCMIN(MSC)          ,
      &        IDCMAX(MSC)
 !
-      LOGICAL  ANYWND(MDC), KEEP_GEN
+      LOGICAL  ANYWND(MDC), KEEP_GEN, FAST_WIND, HAS_WIND
 !
 !/T      LOGICAL  IMP_EXP
 !
@@ -2064,6 +2064,30 @@
       IF (LTRACE) CALL STRACE (IENT,'SWIND3')
 !
       KEEP_GEN = BUDGET_AT(KCGRD(1)) .OR. IDRAG.EQ.6
+      FAST_WIND = .NOT.TESTFL .AND. ISSTOP.GT.0
+!ESMF      FAST_WIND = .FALSE.
+      IF (FAST_WIND) THEN
+         FAST_WIND = IDCMIN(1).GE.1-MDC .AND.
+     &               IDCMAX(1).LE.2*MDC .AND.
+     &               IDCMAX(1)-IDCMIN(1).LT.MDC
+         DO IS = 2, ISSTOP
+            IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
+     &          IDCMAX(IS).NE.IDCMAX(1)) FAST_WIND = .FALSE.
+         ENDDO
+      ENDIF
+      IF (FAST_WIND) THEN
+         HAS_WIND = .FALSE.
+         DO IDDUM = IDCMIN(1), IDCMAX(1)
+            ID = IDDUM
+            IF (ID.LT.1) ID = ID + MDC
+            IF (ID.GT.MDC) ID = ID - MDC
+            IF (ANYWND(ID)) THEN
+               HAS_WIND = .TRUE.
+               EXIT
+            ENDIF
+         ENDDO
+         IF (.NOT.HAS_WIND) RETURN
+      ENDIF
       CTW   = COS(THETAW)                                                 40.41
       STW   = SIN(THETAW)                                                 40.41
       TEMP1 = 0.25 * PWIND(9)

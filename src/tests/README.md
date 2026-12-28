@@ -76,7 +76,8 @@ The `swan_sweep_optimizations` test also checks cached dispersion against
 direct calculation, including dry points and cache reset.
 It covers both clear-water and variable-mud dispersion, cached bottom-motion
 factors, wrapped rescaling windows, and Cartesian SORDUP against its diagnostic
-path.
+path. It also compares SWIND3's no-wind early exit with the diagnostic path,
+including wrapped and frequency-dependent windows, ice, and budget output.
 
 ## Fortran coding profile and compatibility
 
