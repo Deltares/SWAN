@@ -1207,6 +1207,7 @@
       ACUPDA = .TRUE.                                                     40.07
       OFFSRC = .FALSE.                                                    40.80
       LADDS  = .FALSE.                                                    40.85
+      LBOTMO = .FALSE.
       LSPNAR = .FALSE.
       HSRERR = 0.1                                                        32.01
 !

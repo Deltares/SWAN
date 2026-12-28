@@ -36,6 +36,7 @@
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
       USE M_PROPCACHE, ONLY: PROP_SINH2
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE
 !
@@ -302,7 +303,7 @@
       REAL     S      ,D      ,PHI    ,THETA ,                            41.51
      &         DAST   ,THETAC ,RIPH   ,RIPW                               41.51
 !
-      LOGICAL  VARFR
+      LOGICAL  VARFR, KEEP_BUDGET
 !
       REAL     AC2(MDC,MSC,MCGRD)        ,                                41.04
      &         DEP2(MCGRD)               ,
@@ -515,6 +516,7 @@
  910      FORMAT (' SBOT :IBOT INDX DEP CFBOT:', 2I5, 2E12.4)
         ENDIF
 !
+        KEEP_BUDGET = BUDGET_AT(KCGRD(1))
         DO 700 IS = 1, ISSTOP
           KD = KWAVE(IS,1) * DEP2(KCGRD(1))
           IF ( KD .LT. 10. ) THEN
@@ -546,7 +548,8 @@
 !
               IMATDA(ID,IS) = IMATDA(ID,IS) + SBOTEO
               IF (TESTFL) PLBTFR(ID,IS,IPTST) = -1.* SBOTEO               40.00
-              DISSC1(ID,IS,3) = DISSC1(ID,IS,3) + SBOTEO                  40.67
+              IF (KEEP_BUDGET)
+     &          DISSC1(ID,IS,3) = DISSC1(ID,IS,3) + SBOTEO
  690        CONTINUE
           ENDIF
  700    CONTINUE
@@ -1804,6 +1807,7 @@
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
       USE M_WCAP, ONLY: SIGM_WAM                                          41.47
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE
 !
@@ -2060,6 +2064,7 @@
      &                 SURFA0,   SURFA1,  WS  ,
      &                 TEMP1 ,   TEMP2
       REAL             SwanIntgratSpc, DEPLOC, URSLOC, BIPH, WH, SMEAN
+      LOGICAL          KEEP_BUDGET
 !
 !
 !  7. Common blocks used
@@ -2236,6 +2241,7 @@
          TEMP1 = 0D0
          TEMP2 = 0D0
       ENDIF
+      KEEP_BUDGET = BUDGET_AT(KCGRD(1))
       DO 101 IS = 1, ISSTOP
         SURFA0 = TEMP1*FRFAC(IS)                                          41.06
         SURFA1 = TEMP2*FRFAC(IS)                                          41.06
@@ -2247,8 +2253,10 @@
           DIS0 = SURFA0 * DBLE(AC2(ID,IS,KCGRD(1)))                       30.82
           IMATRA(ID,IS) = IMATRA(ID,IS) + REAL(DIS0)                      30.82
           IF (TESTFL) PLWBRK(ID,IS,IPTST) = REAL(SURFA0-SURFA1)           40.13
-          DISSC0(ID,IS,2) = DISSC0(ID,IS,2) - REAL(DIS0)                  40.67 30.82
-          DISSC1(ID,IS,2) = DISSC1(ID,IS,2) + REAL(SURFA1)                40.67 30.82
+          IF (KEEP_BUDGET) THEN
+            DISSC0(ID,IS,2) = DISSC0(ID,IS,2) - REAL(DIS0)
+            DISSC1(ID,IS,2) = DISSC1(ID,IS,2) + REAL(SURFA1)
+          ENDIF
  100    CONTINUE
  101  CONTINUE
 !
@@ -2280,6 +2288,7 @@
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
       USE M_WCAP
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE
 !
@@ -2478,6 +2487,7 @@
 !
       INTEGER, SAVE     :: IENT = 0
       INTEGER           :: ID, IDDUM, IS, ID1, ID2
+      LOGICAL           :: KEEP_BUDGET
 !
       REAL              :: A, C_BJ, HM, HRMS, N1, N2
       REAL              :: QB_WC, SIG0, STP_OV, STP_PM
@@ -2706,6 +2716,10 @@
 !
 ! Fill the diagonal of the matrix and the PLWCAP-array
 !
+!     Retain nonlinear whitecapping writes: skipping them changes the
+!     radiation-stress output in sparse-budget calculations.
+      KEEP_BUDGET = BUDGET_AT(KCGRD(1)) .OR. IWCAP.EQ.4 .OR.
+     &              IWCAP.EQ.5
       DO IS=1, ISSTOP
 !
 !        Only fill the values for the current sweep
@@ -2715,7 +2729,8 @@
             IF (ID.LT.1) ID = ID + MDC
             IF (ID.GT.MDC) ID = ID - MDC
             IMATDA(ID,IS)   = IMATDA(ID,IS)   + WCAP(IS)
-            DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCAP(IS)                  40.67 40.12
+            IF (KEEP_BUDGET)
+     &        DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCAP(IS)
             IF (TESTFL) PLWCAP(ID,IS,IPTST) = -1.*(WCAP(IS)-WCIMPL(IS))
          END DO
       END DO
@@ -2734,7 +2749,7 @@
             IF (ID.GT.MDC) ID = ID - MDC
             IMATRA(ID,IS)   = IMATRA(ID,IS) +
      &                        WCIMPL(IS) * AC2(ID,IS,KCGRD(1))
-            DISSC0(ID,IS,1) = DISSC0(ID,IS,1) +                           40.67 40.12
+            IF (KEEP_BUDGET) DISSC0(ID,IS,1) = DISSC0(ID,IS,1) +
      &                        WCIMPL(IS) * AC2(ID,IS,KCGRD(1))            40.12
           END DO
         END DO
@@ -2753,7 +2768,8 @@
                IF (ID.LT.1) ID = ID + MDC
                IF (ID.GT.MDC) ID = ID - MDC
                IMATDA(ID,IS)   = IMATDA(ID,IS)   + WCCUR(ID,IS)
-               DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCCUR(ID,IS)
+               IF (KEEP_BUDGET)
+     &           DISSC1(ID,IS,1) = DISSC1(ID,IS,1) + WCCUR(ID,IS)
                IF (TESTFL) PLWCAP(ID,IS,IPTST) = PLWCAP(ID,IS,IPTST) -
      &                                           WCCUR(ID,IS)
             END DO

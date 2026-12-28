@@ -1874,6 +1874,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !ESMF      USE M_GENARR, ONLY: SAVE_SINBAC, SINBAC
 !
       IMPLICIT NONE
@@ -2054,7 +2055,7 @@
       INTEGER IDCMIN(MSC)          ,
      &        IDCMAX(MSC)
 !
-      LOGICAL  ANYWND(MDC)
+      LOGICAL  ANYWND(MDC), KEEP_GEN
 !
 !/T      LOGICAL  IMP_EXP
 !
@@ -2062,6 +2063,7 @@
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'SWIND3')
 !
+      KEEP_GEN = BUDGET_AT(KCGRD(1)) .OR. IDRAG.EQ.6
       CTW   = COS(THETAW)                                                 40.41
       STW   = SIN(THETAW)                                                 40.41
       TEMP1 = 0.25 * PWIND(9)
@@ -2087,7 +2089,9 @@
             IMATRA(ID,IS) = IMATRA(ID,IS) + SWINEB * AC2(ID,IS,KCGRD(1))
             IF (TESTFL) PLWNDS(ID,IS,IPTST) = PLWNDS(ID,IS,IPTST) +
      &                                        SWINEB*AC2(ID,IS,KCGRD(1))  40.85 40.00
-            GENC0(ID,IS,1) = GENC0(ID,IS,1) + SWINEB*AC2(ID,IS,KCGRD(1))  40.85
+            IF (KEEP_GEN)
+     &        GENC0(ID,IS,1) = GENC0(ID,IS,1) +
+     &                           SWINEB*AC2(ID,IS,KCGRD(1))
 !ESMF            IF (SAVE_SINBAC) SINBAC(ID,IS,KCGRD(1)) =
 !ESMF     &        SINBAC(ID,IS,KCGRD(1)) + SWINEB*AC2(ID,IS,KCGRD(1))
 !

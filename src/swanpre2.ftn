@@ -1436,6 +1436,8 @@
      &              IVTYPE.EQ.54 .OR. IVTYPE.EQ.55 .OR.                   40.85
      &              IVTYPE.EQ.56 .OR. IVTYPE.EQ.57 .OR.
      &              (IVTYPE.GE.60 .AND. IVTYPE.LE.74) ) LADDS = .TRUE.
+                IF (IVTYPE.EQ.6 .OR. IVTYPE.EQ.34 .OR.
+     &              IVTYPE.EQ.50) LBOTMO = .TRUE.
              ELSE IF (IVTYPE.LT.170) THEN                                 41.62
                 NOSWLL = INT(OUTPAR(51))                                  41.72
 !               add NOSWLL partitions of requested partition parameter    41.72
@@ -1803,6 +1805,8 @@
      &          IVTYPE.EQ.54 .OR. IVTYPE.EQ.55 .OR.                       40.85
      &          IVTYPE.EQ.56 .OR.                                         VORTECH
      &          (IVTYPE.GE.60 .AND. IVTYPE.LE.71) ) LADDS = .TRUE.        VORTECH
+            IF (IVTYPE.EQ.6 .OR. IVTYPE.EQ.34 .OR.
+     &          IVTYPE.EQ.50) LBOTMO = .TRUE.
             CALL INKEYW ('STA', ' ')                                      40.00
             IF (KEYWIS('UNIT')) THEN
               CALL MSGERR (1, 'UNIT is ignored in this version')          40.00

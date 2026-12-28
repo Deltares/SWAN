@@ -13,7 +13,8 @@ REPORT = re.compile(r"The source-term budget is computed at (\d+) of (\d+)")
 OUTPUTS = ("waves.blk", "points.tab", "curve.tab", "frame.blk")
 
 
-def write_deck(folder, everywhere, current, curvilinear, nonstationary, test_point):
+def write_deck(folder, everywhere, current, curvilinear, nonstationary, test_point,
+               generation="GEN3 KOMEN", friction="FRICTION JONSWAP CONSTANT 0.038"):
     folder.mkdir()
     nx, ny = 24, 16
 
@@ -69,10 +70,10 @@ READINP BOTTOM 1 'bottom.bot' 1 0 FREE
 BOUND SHAPESPEC JONSWAP 3.3 PEAK DSPR DEGREES
 {boundaries}
 {initial}
-GEN3 KOMEN
+{generation}
 WIND 14 250
 BREAKING CONSTANT 1 0.73
-FRICTION JONSWAP CONSTANT 0.038
+{friction}
 TRIAD
 OBSTACLE TRANS 0.4 REFL 0.2 LINE 3600 800 3600 3200
 {numeric}
@@ -89,7 +90,7 @@ BLOCK 'F' NOHEADER 'frame.blk' LAYOUT 3 DISS GENE REDI{when}
 STOP
 """.format(grid=grid, flow=flow, boundaries=boundaries, full_grid=full_grid,
            mode=mode, initial=initial, numeric=numeric, when=when,
-           test=test, compute=compute)
+           test=test, compute=compute, generation=generation, friction=friction)
     (folder / "INPUT").write_text(deck, encoding="ascii")
 
 
@@ -148,6 +149,10 @@ def main():
                          sparse_outputs["points.tab"].decode("ascii").splitlines()]
                 if not any(value != 0.0 and value != -9.0 for value in triad):
                     raise AssertionError("regular case did not exercise triad output")
+                bottom = [float(line.split()[10]) for line in
+                          sparse_outputs["points.tab"].decode("ascii").splitlines()]
+                if not any(value > 0.0 for value in bottom):
+                    raise AssertionError("regular case did not exercise bottom dissipation")
             if not args.baseline_fixture:
                 match = REPORT.search(report)
                 if test_point and match:
@@ -162,6 +167,22 @@ def main():
                 _, baseline_outputs = run_model(args.baseline.resolve(), baseline)
                 if sparse_outputs != baseline_outputs:
                     raise AssertionError("{} differs from baseline output".format(case))
+        for case, current, generation, friction in (
+                ("collins-current", True, "GEN3 KOMEN", "FRICTION COLLINS 0.015 0.01"),
+                ("bj", False, "GEN3 KOMEN\nWCAP BJ", "FRICTION JONSWAP CONSTANT 0.038"),
+                ("st6", False, "GEN3 ST6", "FRICTION JONSWAP CONSTANT 0.038")):
+            options = dict(generation=generation, friction=friction)
+            outputs = []
+            for name, binary, everywhere in (
+                    ("sparse", executable, False),
+                    ("full", executable, True),
+                    ("baseline", args.baseline.resolve() if args.baseline else executable, False)):
+                folder = root / (case + "-" + name)
+                write_deck(folder, everywhere, current, False, False, False, **options)
+                _, result = run_model(binary, folder)
+                outputs.append(result)
+            if outputs[0] != outputs[1] or outputs[0] != outputs[2]:
+                raise AssertionError("{} budget output differs".format(case))
     print("PASS budget point output")
 
 

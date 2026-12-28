@@ -488,7 +488,7 @@
 !
 ! 13. Source text
 !
-      INTEGER   IS    ,ID    ,                     SWPDIR,                40.00
+      INTEGER   IS    ,ID    ,IS2,                 SWPDIR,                40.00
      &                 IDSUM ,IDCLOW,IDCHGH,
      &          IDTOT ,ISTOT ,
      &          IDDLOW,IDDTOP,ISSLOW,ISSTOP,
@@ -562,12 +562,14 @@
 
       DO 500 IS = 1, MSC
         IF (IS.GT.1 .AND. ICUR.LE.0 .AND. SWEEP_REGULAR) THEN
-          ANYBIN(:,IS) = ANYBIN(:,1)
-          IDCMIN(IS) = IDCMIN(1)
-          IDCMAX(IS) = IDCMAX(1)
-          SECTOR(IS) = SECTOR(1)
-          IF (IDCMIN(1).LE.IDCMAX(1)) ISSTOP = IS
-          CYCLE
+          DO IS2 = IS, MSC
+            ANYBIN(:,IS2) = ANYBIN(:,1)
+          ENDDO
+          IDCMIN(IS:MSC) = IDCMIN(1)
+          IDCMAX(IS:MSC) = IDCMAX(1)
+          SECTOR(IS:MSC) = SECTOR(1)
+          IF (IDCMIN(1).LE.IDCMAX(1)) ISSTOP = MSC
+          EXIT
         ENDIF
         IDCLOW  = 0
         IDCHGH  = 0
@@ -2027,6 +2029,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
 !
 !   --|-----------------------------------------------------------|--
@@ -2190,9 +2193,11 @@
      &         IDCMAX(MSC)                                                33.09
 !
       INTEGER IENT
+      LOGICAL KEEP_TRAN
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'STRSXY')
+      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
       IF (TESTFL .AND. ITEST .GE. 120) THEN
         WRITE(PRINTF,*) ' Initial matrix coefficients at STRSXY : '
@@ -2275,13 +2280,17 @@
             IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2 + ACOLD*RDTIM            33.09
             IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1 + RDTIM                  33.09
 !           TRACx represent material derivative of action density
-            TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2 - ACOLD*RDTIM          40.85
-            TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1 + RDTIM                40.85
+            IF (KEEP_TRAN) THEN
+              TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2 - ACOLD*RDTIM
+              TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1 + RDTIM
+            ENDIF
           ELSE
             IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2
             IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1
-            TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2                        40.85
-            TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1                        40.85
+            IF (KEEP_TRAN) THEN
+              TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2
+              TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1
+            ENDIF
           ENDIF
 !         --- Using an if statement like this--in conjunction with        40.08
 !             inclusion of all directions in calculation, i.e. non-use    40.08
@@ -2338,6 +2347,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE                                                       33.10
 !
@@ -2506,11 +2516,12 @@
 
       INTEGER  IDCMIN(MSC), IDCMAX(MSC), IENT, IXY                        33.10
       INTEGER  FIRST, LAST
-      LOGICAL  XNUM                                                       33.10
+      LOGICAL  XNUM, KEEP_TRAN                                            33.10
 !
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'SORDUP')
+      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
       IF(NSTATC.EQ.1)THEN                                                 33.10
          CALL MSGERR (3, 'SORDUP scheme is for stationary mode only.')    33.10
@@ -2647,8 +2658,10 @@
 !
           IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2
           IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1
-          TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2                          40.85
-          TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1                          40.85
+          IF (KEEP_TRAN) THEN
+            TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2
+            TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1
+          ENDIF
 !
 !         *** test output ***
           IF ( ITEST .GE. 150 .AND. TESTFL ) THEN
@@ -2704,8 +2717,10 @@
         ENDIF
         IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2_LOCAL
         IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1_LOCAL
-        TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2_LOCAL
-        TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1_LOCAL
+        IF (KEEP_TRAN) THEN
+          TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2_LOCAL
+          TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1_LOCAL
+        ENDIF
       ENDDO
       END SUBROUTINE ADD_CARTESIAN
       END
@@ -2723,6 +2738,7 @@
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
       USE TIMECOMM                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE                                                       33.08
 !
@@ -2959,11 +2975,13 @@
       REAL  :: DCG, SPCDIR(MDC,6), DXX, DYY, DXY                          33.08
       REAL  :: MYU,DX1DUM,DY1DUM,DX2DUM,DY2DUM,DXMYU,DYMYU                40.08
       LOGICAL, SAVE :: NOWARN = .FALSE.
+      LOGICAL :: KEEP_TRAN
 !
       INTEGER :: IDCMIN(MSC), IDCMAX(MSC)
 !
       INTEGER, SAVE :: IENT=0
       IF (LTRACE) CALL STRACE (IENT,'SANDL')
+      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
       IF (TESTFL .AND. ITEST .GE. 120) THEN
         WRITE(PRINTF,*) ' Initial matrix coefficients at SANDL : '
@@ -3185,8 +3203,10 @@
           IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2 + ACOLD*RDTIM              33.08
           IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1 + RDTIM                    33.08
 !         TRACx represent material derivative of action density
-          TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2 - ACOLD*RDTIM            40.85
-          TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1 + RDTIM                  40.85
+          IF (KEEP_TRAN) THEN
+            TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2 - ACOLD*RDTIM
+            TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1 + RDTIM
+          ENDIF
 !
 !         *** test output ***
 !
@@ -3229,6 +3249,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
 !
 !   --|-----------------------------------------------------------|--
@@ -3398,9 +3419,11 @@
 !
       LOGICAL  ANYBIN(MDC,MSC)
 !
+      LOGICAL KEEP_TRAN
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'STRSSI')
+      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
       DO 500 IDDUM = IDDLOW, IDDTOP
         ID = IDDUM
@@ -3502,8 +3525,10 @@
           ENDIF
           IMATDA(ID,IS) = IMATDA(ID,IS) + DIAG12 + DIAG23
           IMATRA(ID,IS) = IMATRA(ID,IS) + RHS12 + RHS23
-          TRAC0(ID,IS,3) = TRAC0(ID,IS,3) - TC12 - TC23                   40.85
-          TRAC1(ID,IS,3) = TRAC1(ID,IS,3) + DIAG12 + DIAG23               40.85
+          IF (KEEP_TRAN) THEN
+            TRAC0(ID,IS,3) = TRAC0(ID,IS,3) - TC12 - TC23
+            TRAC1(ID,IS,3) = TRAC1(ID,IS,3) + DIAG12 + DIAG23
+          ENDIF
 400     CONTINUE
 500   CONTINUE
 !
@@ -3549,6 +3574,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE
 !
@@ -3781,11 +3807,12 @@
       INTEGER  IDCMIN(MSC)              ,
      &         IDCMAX(MSC)
 !
-      LOGICAL  ANYBLK(MDC,MSC)
+      LOGICAL  ANYBLK(MDC,MSC), KEEP_TRAN
 !
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'STRSSB')
+      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
 !     --- determine blending factor
 !
@@ -3888,7 +3915,7 @@
 !           *** all the terms are known, store in IMATRA ***
 !
             IMATRA(ID,IS) = IMATRA(ID,IS) - FSA
-            TRAC0(ID,IS,3) = TRAC0(ID,IS,3) + FSA                         41.07
+            IF (KEEP_TRAN) TRAC0(ID,IS,3) = TRAC0(ID,IS,3) + FSA
           ENDIF
 !
 !         *** test output ***
@@ -3943,6 +3970,7 @@
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
       USE OCPCOMM4                                                        40.41
+      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
 !
 !   --|-----------------------------------------------------------|--
@@ -4097,11 +4125,12 @@
       INTEGER  IDCMIN(MSC)                ,
      &         IDCMAX(MSC)
 !
-      LOGICAL  ANYBIN(MDC,MSC)
+      LOGICAL  ANYBIN(MDC,MSC), KEEP_TRAN
 !
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'STRSD')
+      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
       PNH = 1. / (2. * DD)
       PN1 =  (1. - PNUMS(6) ) * PNH
@@ -4192,8 +4221,10 @@
             ENDIF
             IMATDA(ID,IS) = IMATDA(ID,IS) + DIAG12 + DIAG23
             IMATRA(ID,IS) = IMATRA(ID,IS) + RHS12 + RHS23
-            TRAC0(ID,IS,2) = TRAC0(ID,IS,2) - RHS12 - RHS23               40.85
-            TRAC1(ID,IS,2) = TRAC1(ID,IS,2) + DIAG12 + DIAG23             40.85
+            IF (KEEP_TRAN) THEN
+              TRAC0(ID,IS,2) = TRAC0(ID,IS,2) - RHS12 - RHS23
+              TRAC1(ID,IS,2) = TRAC1(ID,IS,2) + DIAG12 + DIAG23
+            ENDIF
           ENDIF
 !
  100    CONTINUE
@@ -5013,12 +5044,14 @@
       SUBROUTINE SWAPRE(NPOINT, DEP, MUDL, SPCSIG)
       USE SWCOMM2
       USE SWCOMM3
+      USE SWCOMM4, ONLY: NPTST
       USE M_PROPCACHE
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: NPOINT
       REAL, INTENT(IN) :: DEP(NPOINT), MUDL(NPOINT), SPCSIG(MSC)
       INTEGER :: IP, IS, ISTAT
       REAL :: N(MSC), ND(MSC), DM
+      LOGICAL :: NEED_SINH2, NEED_TANH2, NEED_SINH2KD
 
       CALL PROP_CACHE_RESET()
       ALLOCATE(PROP_KWAVE(MSC,NPOINT), PROP_CGO(MSC,NPOINT),
@@ -5028,14 +5061,24 @@
          CALL MSGERR(4,'Allocation problem in SWAPRE')
          RETURN
       ENDIF
-      ALLOCATE(PROP_SINH2(MSC,NPOINT), PROP_TANH2(MSC,NPOINT),
-     &         PROP_SINH2KD(MSC,NPOINT), STAT=ISTAT)
-      IF (ISTAT.NE.0) THEN
-         IF (ALLOCATED(PROP_SINH2)) DEALLOCATE(PROP_SINH2)
-         IF (ALLOCATED(PROP_TANH2)) DEALLOCATE(PROP_TANH2)
-         IF (ALLOCATED(PROP_SINH2KD)) DEALLOCATE(PROP_SINH2KD)
-         CALL MSGERR(1,'Bottom-motion cache unavailable; computing '//
-     &                 'factors at each point')
+      NEED_SINH2 = IBOT.GE.1 .OR. LBOTMO .OR. NPTST.GT.0
+      NEED_TANH2 = IWCAP.EQ.8 .OR. NPTST.GT.0
+      NEED_SINH2KD = .NOT.(INT(PNUMS(32)).EQ.1 .AND. ICUR.EQ.0
+     &               .AND. (NSTATC.EQ.0 .OR. .NOT.DYNDEP))
+      IF (NEED_SINH2) THEN
+         ALLOCATE(PROP_SINH2(MSC,NPOINT), STAT=ISTAT)
+         IF (ISTAT.NE.0) CALL MSGERR(1,
+     &      'Bottom-motion cache unavailable; computing at each point')
+      ENDIF
+      IF (NEED_TANH2) THEN
+         ALLOCATE(PROP_TANH2(MSC,NPOINT), STAT=ISTAT)
+         IF (ISTAT.NE.0) CALL MSGERR(1,
+     &      'Swell-motion cache unavailable; computing at each point')
+      ENDIF
+      IF (NEED_SINH2KD) THEN
+         ALLOCATE(PROP_SINH2KD(MSC,NPOINT), STAT=ISTAT)
+         IF (ISTAT.NE.0) CALL MSGERR(1,
+     &      'Refraction cache unavailable; computing at each point')
       ENDIF
       DO IP = 1, NPOINT
          IF (DEP(IP).LE.DEPMIN) THEN
@@ -5052,9 +5095,14 @@
      &                     PROP_CGO(1,IP),N,ND,PROP_DMW(1,IP),DM)
             ENDIF
             IF (ALLOCATED(PROP_SINH2)) THEN
-               CALL BOTTOM_MOTION_FACTORS(MSC,PROP_KWAVE(:,IP),DEP(IP),
-     &                                    PROP_SINH2(:,IP),
-     &                                    PROP_TANH2(:,IP))
+               PROP_SINH2(:,IP) = SINH(MIN(30.,
+     &                            PROP_KWAVE(:,IP)*DEP(IP)))**2
+            ENDIF
+            IF (ALLOCATED(PROP_TANH2)) THEN
+               PROP_TANH2(:,IP) = TANH(MIN(30.,
+     &                            PROP_KWAVE(:,IP)*DEP(IP)))**2
+            ENDIF
+            IF (ALLOCATED(PROP_SINH2KD)) THEN
                DO IS = 1, MSC
                   PROP_SINH2KD(IS,IP) =
      &               SINH(2.*MIN(30.,PROP_KWAVE(IS,IP)*DEP(IP)))

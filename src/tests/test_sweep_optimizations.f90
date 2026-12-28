@@ -1,8 +1,8 @@
 program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
-                       grav, depmin, imud, pmud, nstatc
-    use swcomm2, only: varmud
-    use swcomm4, only: testfl, kspher
+                       grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds
+    use swcomm2, only: varmud, dyndep
+    use swcomm4, only: testfl, kspher, nptst
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
     use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2, prop_sinh2kd
@@ -33,6 +33,7 @@ program test_sweep_optimizations
     mxf = 1
     myf = 1
     ltrace = .false.
+    ladds = .true.
     open(newunit=printf, status='scratch')
     prtest = printf
 
@@ -108,6 +109,24 @@ program test_sweep_optimizations
     sigma = [0.4, 0.6, 0.9, 1.2]
     depth = [0.0, 0.01, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
     mud = 0.0
+    ibot = 0
+    iwcap = 0
+    lbotmo = .false.
+    nptst = 0
+    icur = 0
+    nstatc = 0
+    dyndep = .false.
+    pnums(32) = 1.
+    call swapre(npoints, depth, mud, sigma)
+    if (allocated(prop_sinh2) .or. allocated(prop_tanh2) .or. allocated(prop_sinh2kd)) &
+        error stop 'unneeded caches were allocated'
+    lbotmo = .true.
+    call swapre(npoints, depth, mud, sigma)
+    if (.not. allocated(prop_sinh2) .or. allocated(prop_tanh2) .or. allocated(prop_sinh2kd)) &
+        error stop 'output-only bottom cache is incorrect'
+    ibot = 2
+    iwcap = 8
+    icur = 1
     direct_dmw = -99.0
     call prop_cache_reset()
     call swapar(depth, mud, direct_wave, direct_cgo, direct_dmw, sigma)
@@ -201,6 +220,18 @@ program test_sweep_optimizations
                 error stop 'SORDUP fast and diagnostic paths differ'
             end if
         end do
+        rhs = 0.1
+        diagonal = 0.2
+        trace0 = 0.3
+        trace1 = 0.4
+        testfl = .false.
+        ladds = .false.
+        call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1)
+        if (any(rhs /= expected_rhs) .or. any(diagonal /= expected_diagonal)) &
+            error stop 'SORDUP physics changed without a budget'
+        if (any(trace0 /= 0.3) .or. any(trace1 /= 0.4)) &
+            error stop 'SORDUP wrote an unrequested budget'
+        ladds = .true.
     end do
 
     testfl = .false.

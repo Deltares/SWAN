@@ -2736,7 +2736,7 @@
       LOGICAL             ACUPDA
       LOGICAL             BNDCHK,      BNAUT,       ONED,        BRESCL
       LOGICAL             OFFSRC                                          40.80
-      LOGICAL             LADDS                                           40.85
+      LOGICAL             LADDS, LBOTMO                                    40.85
       LOGICAL             CSETUP
       LOGICAL             LSPNAR
       LOGICAL             LSRFB                                           41.85

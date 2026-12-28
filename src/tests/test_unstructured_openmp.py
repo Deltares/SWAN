@@ -120,7 +120,9 @@ def run_model(executable, folder, threads):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
-    executable = parser.parse_args().executable.resolve()
+    parser.add_argument("--baseline", type=Path)
+    args = parser.parse_args()
+    executable = args.executable.resolve()
     with tempfile.TemporaryDirectory(prefix="swan-unstructured-openmp-") as temporary:
         root = Path(temporary)
         for quad, current in ((3, False), (3, True), (4, False)):
@@ -135,6 +137,21 @@ def main():
                         expected = output
                     elif output != expected:
                         raise AssertionError("{} differs from the one-thread output".format(folder.name))
+        if args.baseline:
+            outputs = []
+            for name, binary in (("baseline", args.baseline.resolve()),
+                                 ("candidate", executable)):
+                folder = root / ("bottom-" + name)
+                prepare_model(folder, 3, False)
+                input_path = folder / "INPUT"
+                deck = input_path.read_text(encoding="ascii")
+                input_path.write_text(
+                    deck.replace("TIME HSIGN TM01 GENW", "TIME HSIGN TM01 UBOT URMS TMBOT GENW"),
+                    encoding="ascii",
+                )
+                outputs.append(run_model(binary, folder, 4))
+            if outputs[0] != outputs[1]:
+                raise AssertionError("unstructured bottom output differs from baseline")
     print("PASS unstructured OpenMP reproducibility")
 
 

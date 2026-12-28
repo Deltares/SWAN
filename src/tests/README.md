@@ -31,7 +31,8 @@ Its input and output files are created in temporary directories and removed
 after the test.
 
 The `swan_philim` test exercises the action limiter's upper and lower bounds,
-active-bin mask, breaking threshold, limiter counters, and short spectra.
+active-bin mask, breaking threshold, limiter counters, wrapped directional
+sectors, diagnostic and non-diagnostic paths, and short spectra.
 Build `swan_philim_test` and run `ctest --test-dir <build> -R "^swan_philim$"
 to run it independently.
 
@@ -53,7 +54,11 @@ multiple-DIA interactions. Run it with
 
 The `swan_structured_wavefront` integration test compares repeated four-thread
 structured sweeps with the test-point row-pipeline fallback, for grids with
-dry points and reflective obstacles. Run it with
+dry points and reflective obstacles. It also checks uniform-wind caching with
+different drag formulations and consecutive computations with different winds.
+It checks bottom-motion outputs for both BLOCK and TABLE, Collins friction,
+and ST6 swell dissipation against the test-point fallback.
+Pass `--baseline <executable>` for an additional pre-change comparison. Run it with
 `ctest --test-dir <build> -R "^swan_structured_wavefront$"`.
 
 The `swan_budget_points` integration test compares sparse budget requests with
