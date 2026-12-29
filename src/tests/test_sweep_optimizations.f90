@@ -4,7 +4,7 @@ program test_sweep_optimizations
                        mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi, fulcir, mxc, myc, oned, &
                        isurf, ifrsrf, igen, psurf, sweep_window_t, prepare_sweep_window, mreds, &
                        iveg, iturbv, iice, ddir, frintf, jgenr, jgsxw, jreds, jrsxq, jrsxt, jrsxb, jrsxc, &
-                       jtran, jtsxg, jtsxt, jtsxs, jrads
+                       jtran, jtsxg, jtsxt, jtsxs, jrads, sordup_direct_ok
     use swcomm2, only: varmud, dyndep
     use swcomm4, only: testfl, kspher, nptst, iptst, kreptx
     use ocpcomm4, only: ltrace, itest, printf, prtest
@@ -561,6 +561,28 @@ program test_sweep_optimizations
     icur = 0
     idiffr = 0
     dyndep = .false.
+    low = 1
+    high = ndir
+    call prepare_sweep_window(nfreq, low, high, window)
+    if (.not. sordup_direct_ok(0, .false., .false., .true., window)) &
+        error stop 'SORDUP direct path rejected eligible window'
+    if (sordup_direct_ok(1, .false., .false., .true., window) .or. &
+        sordup_direct_ok(0, .true., .false., .true., window) .or. &
+        sordup_direct_ok(0, .false., .true., .true., window) .or. &
+        sordup_direct_ok(0, .false., .false., .false., window)) &
+        error stop 'SORDUP direct path accepted unsupported mode'
+    icur = 1
+    if (sordup_direct_ok(0, .false., .false., .true., window)) error stop 'SORDUP accepted currents'
+    icur = 0
+    idiffr = 1
+    if (sordup_direct_ok(0, .false., .false., .true., window)) error stop 'SORDUP accepted diffraction'
+    idiffr = 0
+    mdc = 73
+    if (sordup_direct_ok(0, .false., .false., .true., window)) error stop 'SORDUP accepted too many directions'
+    mdc = ndir
+    low(2) = 2
+    call prepare_sweep_window(nfreq, low, high, window)
+    if (sordup_direct_ok(0, .false., .false., .true., window)) error stop 'SORDUP accepted varying window'
     do scenario = 1, 4
         low = 1
         high = ndir
@@ -590,6 +612,8 @@ program test_sweep_optimizations
             end if
         end do
         call prepare_sweep_window(nfreq, low, high, window)
+        oldx = cax
+        oldy = cay
         do caseid = 1, 2
             do point = 1, 2
                 rhs = 0.1
@@ -597,6 +621,12 @@ program test_sweep_optimizations
                 trace0 = 0.3
                 trace1 = 0.4
                 testfl = point == 2
+                cax = oldx
+                cay = oldy
+                if (point == 1 .and. window%valid) then
+                    cax(:,:,2:nstencil) = -99.
+                    cay(:,:,2:nstencil) = -99.
+                end if
                 call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1, &
                             cgo, spcdir, window, .true., caseid == 1)
                 if (point == 1) then

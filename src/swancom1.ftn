@@ -3629,9 +3629,12 @@
      &     ICUR.LE.0 .AND. EXACT_SECTOR .AND. ISSTOP.EQ.MSC)
 !TIMG      CALL SWTSTO(112)                                                    40.23
 
-!     Only the propagation scheme reads velocities at other stencil
-!     points, and only for the current spectral window.
-      IF (.NOT.FULL_SPROXY .AND. IDTOT.GT.0 .AND. ICMAX.GE.2) THEN
+!     Direct SORDUP does not need stencil velocities. Keep them for
+!     obstacles and all other propagation schemes and fallback paths.
+      IF (.NOT.FULL_SPROXY .AND. IDTOT.GT.0 .AND. ICMAX.GE.2 .AND.
+     &    .NOT.(PROPSL.EQ.2 .AND. NUMOBS.EQ.0 .AND.
+     &    SORDUP_DIRECT_OK(KSPHER, DYNDEP, TESTFL, EXACT_SECTOR,
+     &                     WINDOW))) THEN
         CALL SPROXY (CAX, CAY, CGO, SPCDIR(1,2), SPCDIR(1,3),
      &               COMPDA(1,JVX2), COMPDA(1,JVY2),
      &               SWPDIR, SL_SAME_LEVELS, 2, ICMAX,

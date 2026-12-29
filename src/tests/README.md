@@ -90,7 +90,8 @@ The `swan_sweep_optimizations` test also checks cached dispersion against
 direct calculation, including dry points and cache reset.
 It covers both clear-water and variable-mud dispersion, cached bottom-motion
 factors, wrapped rescaling windows, and Cartesian SORDUP against its diagnostic
-path. It also compares optimized wind, bottom friction, surf breaking,
+path, including poisoned stencil velocities and direct-path eligibility
+fallbacks. It also compares optimized wind, bottom friction, surf breaking,
 whitecapping, refraction, solver preparation, and rescaling with reference
 paths, including wrapped windows and budget output. Shared sweep-window
 metadata is checked for wrapped, partial-frequency, empty, and varying
