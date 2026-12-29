@@ -3221,6 +3221,10 @@
      &  '   JX1, JY1, JX2,  JY2  SX1,  SY1, FOUTP(IP),',
      &  '    INDX1  INDX2  INDX3  INDX4')
 !
+!$OMP PARALLEL DO DEFAULT(SHARED)
+!$OMP& PRIVATE(IP, OUTSID, JX1, JX2, JY1, JY2, SX1, SX2, SY1, SY2,
+!$OMP&         JX, JY, WW, INDX, JC, SUMWW)
+!$OMP& SCHEDULE(STATIC) IF(MIP.GE.256 .AND. ITEST.LT.150)
       DO 100 IP=1,MIP
         IF (XC(IP) .LE. -0.5 .OR. YC(IP) .LE. -0.5) THEN                  40.00
           FOUTP(IP) = EXCVAL
@@ -3309,6 +3313,7 @@
   82    FORMAT (2(F7.1,1X),4I5, 4(1X,F5.2), 3X,4(2X,I5), 3X,              40.86
      &  4(1X,E9.3))                                                       40.86
  100  CONTINUE
+!$OMP END PARALLEL DO
 !
       RETURN
 ! * end of subroutine SWIPOL *
@@ -3487,9 +3492,9 @@
       PARAMETER  (NVOTP=100)                                              41.62 41.15 40.64 40.51 40.41 40.00
       REAL       XC(MIP)        ,YC(MIP)       ,AC2(MDC,MSC,MCGRD),
      &           VOQ(MIP,*)     ,
-     &           WK(*)          ,
-     &           CG(*)          ,ACLOC(MDC,MSC),
-     &           NE(*)          ,NED(*)        ,DEPXY(MCGRD), ECS(MDC)
+     &           WK(MSC)        ,
+     &           CG(MSC)        ,ACLOC(MDC,MSC),
+     &           NE(MSC)        ,NED(MSC)      ,DEPXY(MCGRD), ECS(MDC)
       LOGICAL    CROSS(4,MIP)                                             40.86
 !
       INTEGER    VOQR(*)        ,BKC           ,IVOTP(NVOTP)      ,
@@ -3502,9 +3507,11 @@
 !
       REAL, ALLOCATABLE :: FLUX(:,:,:), FLOC(:,:)
       REAL, ALLOCATABLE :: EBLOC(:,:)
+      REAL :: SIG_P(MSC)
 !
       LOGICAL    OQPROC(*), EQREAL                                        30.72
       LOGICAL :: EXCPT     ! if true value in point is undefined          40.86
+      LOGICAL :: DO_PART, USE_OMP
       INTEGER    NOSWLL                                                   41.72
       SAVE IENT, IVOTP
       DATA IENT /0/
@@ -3518,14 +3525,25 @@
      &            160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 171,  41.62
      &            42, 43, 44, 47, 48, 53, 58, 59, 71, 76, 77, 78, 81,     41.85 41.15 40.64 40.51 40.41 40.00
      &            POS_FHSWE, POS_FTM01, POS_FDIR /
-      CALL STRACE (IENT, 'SWOEXA')
+      IF (LTRACE) CALL STRACE (IENT, 'SWOEXA')
 !
 !     in case of transport of energy, compute the energy flux in all grid points
 !     (energy flux will then be interpolated at output points!)
 !
       IF (OQPROC(15).OR.OQPROC(19)) THEN
          IF(.NOT.ALLOCATED(FLUX)) ALLOCATE(FLUX(MDC,MSC,MCGRD))
-         IF(.NOT.ALLOCATED(FLOC)) ALLOCATE(FLOC(MDC,MSC))
+         IF (ANY(DEPXY.LT.0.)) THEN
+           DO IP=1, MCGRD
+             DEPLOC = DEPXY(IP)
+             CALL KSCIP1 (MSC, SPCSIG, DEPLOC, WK, CG, NE, NED)
+             DO IS=1, MSC
+               FLUX(:,IS,IP) = CG(IS)*AC2(:,IS,IP)
+             ENDDO
+           ENDDO
+         ELSE
+!$OMP PARALLEL DO DEFAULT(SHARED)
+!$OMP& PRIVATE(IP, DEPLOC, WK, CG, NE, NED, IS)
+!$OMP& SCHEDULE(STATIC) IF(MCGRD.GE.64 .AND. .NOT.LTRACE)
          DO IP=1, MCGRD
             DEPLOC = DEPXY(IP)
             CALL KSCIP1 (MSC, SPCSIG, DEPLOC, WK, CG, NE, NED)
@@ -3533,14 +3551,50 @@
                FLUX(:,IS,IP) = CG(IS)*AC2(:,IS,IP)
             ENDDO
          ENDDO
+!$OMP END PARALLEL DO
+         ENDIF
       ENDIF
 !
 !     in case of surfbeat, allocate help array for interpolation of bound infragravity energy
 !
       IF(OQPROC(81).AND..NOT.ALLOCATED(EBLOC)) ALLOCATE(EBLOC(MDC,ntf))
 !
+      DO_PART = OQPROC(100).OR.OQPROC(110).OR.OQPROC(120).OR.
+     &          OQPROC(130).OR.OQPROC(140).OR.OQPROC(150).OR.
+     &          OQPROC(160)
+      DIMXPT = 0
+      IF (DO_PART) THEN
+        DIMXPT = ((MSC+1)/2) * ((MDC-1)/2)
+        CALL PTNGHB
+      ENDIF
+      IF (OQPROC(42).OR.OQPROC(43)) THEN
+        DO IS = 1, MSC
+          SIG_P(IS) = SPCSIG(IS)**(OUTPAR(2)+1.)
+        ENDDO
+      ENDIF
+      USE_OMP = MIP.GE.64 .AND. .NOT.LTRACE .AND. ITEST.LT.10 .AND.
+     &          IOUTES.LT.20 .AND. .NOT.(LSRFB.AND.OQPROC(81)) .AND.
+     &          (OPTG.NE.5 .OR. LCOMPGRD)
+!
 !     loop over all output points
 !
+!$OMP PARALLEL DEFAULT(SHARED)
+!$OMP& PRIVATE(ACLOC, WK, CG, NE, NED, ECS, FLOC, XPT,
+!$OMP& NP, ITMP1, ID, IDIRM, II, IP, IPT, IPTSW, IS, ISC, ISIGM,
+!$OMP& ITP, IVTYPE, NOSWLL, UABS, UDIR, A, AHFR, APTAIL, APTOT,
+!$OMP& CETAIL, CEX, CEY, CGE, CIA, CIAC, CIAS, CIB, CIBC, CIBS,
+!$OMP& CKTAIL, COSFN1, COSFN2, COSFND, CTAIL, DEP, DEPLOC, DIRDEG,
+!$OMP& DS, DSIG, DSSW, E1, E2, E3, EAD, EADD, ECTAIL, ECTOT, ED,
+!$OMP& EDI, EEX, EEY, EFTAIL, EFTOT, EHFR, EKTOT, EMAX, EMAXD,
+!$OMP& EMAXU, EPTAIL, EPTOT, ESTOT, ETAIL, ETD, ETF, ETOT, FF,
+!$OMP& FMAX, FMIN, FND, FSWELL, OMEG, OMEG1, OMEG1P, OMEG2, P,
+!$OMP& PPTAIL, Q, QP, R, SIG, SIG1, SIG2, SIG2P, SIG3, SIGP,
+!$OMP& SINFN1, SINFN2, SINFND, SKK, STPNS, SX, SY, T, THETA, TM02,
+!$OMP& TPER, UXD, UXLOC, UYLOC, WLMEAN, XP, YP, EXCPT)
+!$OMP& IF(USE_OMP)
+      IF (OQPROC(15).OR.OQPROC(19)) ALLOCATE(FLOC(MDC,MSC))
+      IF (DO_PART) ALLOCATE(XPT(7,0:DIMXPT))
+!$OMP DO SCHEDULE(DYNAMIC,64)
       DO 800 IP=1,MIP
         DEP = VOQ(IP,VOQR(4))
 !
@@ -3878,7 +3932,7 @@
               EPTOT = 0.
               DO ID=1, MDC
                  DO IS=1,MSC
-                   SIG2P = SPCSIG(IS) ** (OUTPAR(2)+1.)                   40.00
+                   SIG2P = SIG_P(IS)
                    APTOT = APTOT + SIG2P * ACLOC(ID,IS)                   10.30
                    EPTOT = EPTOT + SPCSIG(IS) * SIG2P * ACLOC(ID,IS)      30.72
                  ENDDO
@@ -3926,7 +3980,7 @@
               EPTOT = 0.
               DO ID=1, MDC
                  DO IS=1,MSC
-                   SIG2P = SPCSIG(IS) ** (OUTPAR(2)+1.)                   40.00
+                   SIG2P = SIG_P(IS)
                    APTOT = APTOT + SIG2P * ACLOC(ID,IS)                   10.30
                    EPTOT = EPTOT + SPCSIG(IS) * SIG2P * ACLOC(ID,IS)      30.72
                  ENDDO
@@ -4507,7 +4561,9 @@
                  CETAIL = 1. / (PPTAIL * (1. + PPTAIL * (FRINTH-1.)))     20.59
                  PPTAIL = PWTAIL(1) - 1. - 2.*OUTPAR(3)                   40.00
                  IF (PPTAIL.LE.0.) THEN
+!$OMP CRITICAL(SWAN_OUTPUT_ERROR)
                    CALL MSGERR (2,'error tail computation')
+!$OMP END CRITICAL(SWAN_OUTPUT_ERROR)
                    GOTO 480
                  ENDIF
                  CKTAIL = 1. / (PPTAIL * (1. + PPTAIL * (FRINTH-1.)))     20.59
@@ -4568,7 +4624,9 @@
                  CETAIL = 1. / (PPTAIL * (1. + PPTAIL * (FRINTH-1.)))     20.59
                  PPTAIL = PWTAIL(1) - 1. - 2.*OUTPAR(3)                   40.00
                  IF (PPTAIL.LE.0.) THEN
+!$OMP CRITICAL(SWAN_OUTPUT_ERROR)
                    CALL MSGERR (2,'error tail computation')
+!$OMP END CRITICAL(SWAN_OUTPUT_ERROR)
                    GOTO 481
                  ENDIF
                  CKTAIL = 1. / (PPTAIL * (1. + PPTAIL * (FRINTH-1.)))     20.59
@@ -5072,13 +5130,9 @@
 !
 !       partitioning output according to Hanson and Phillips (2001)
 !
-        IF ( OQPROC(100).OR.OQPROC(110).OR.OQPROC(120).OR.                41.62
-     &       OQPROC(130).OR.OQPROC(140).OR.OQPROC(150).OR.                41.62
-     &       OQPROC(160) ) THEN                                           41.62
+        IF ( DO_PART ) THEN
 !         to achieve minimum storage but guaranteed storage of all        41.62
 !         partitions DIMXPT = ((MSC+1)/2) * ((MDC-1)/2)                   41.62
-          DIMXPT = ((MSC+1)/2) * ((MDC-1)/2)                              41.62
-          ALLOCATE (XPT(7,0:DIMXPT))                                      41.62
           XPT = 0.                                                        41.62
 !         compute wind parameters, for partitioning routine               41.62
           UABS = SQRT(VOQ(IP,VOQR(26))**2+VOQ(IP,VOQR(26)+1)**2)          41.62
@@ -5086,7 +5140,7 @@
 !          IF (UDIR.LT.360.) UDIR = UDIR + 360.                            41.62   !Check the computation of UDIR. does this work only if comp is NAUT??
 !
 !         compute partitioning and integral parameters per partition      41.62
-          CALL SWPART (TRANSPOSE(ACLOC), UABS, UDIR, VOQ(IP,VOQR(4)),     41.62
+          CALL SWPART_ACLOC (ACLOC, UABS, UDIR, VOQ(IP,VOQR(4)),
      &                 WK, SPCSIG, SPCDIR, NP, XPT, DIMXPT)               41.62
 !
 !         requested number of swells
@@ -5184,7 +5238,6 @@
                ENDDO                                                      41.72 41.62
             ENDIF                                                         41.72 41.62
           ENDIF                                                           41.62
-          DEALLOCATE (XPT)                                                41.62
         ENDIF                                                             41.62
 !
         GOTO 800
@@ -5202,9 +5255,12 @@
  730    CONTINUE
 !
  800  CONTINUE
+!$OMP END DO
+      IF (ALLOCATED(XPT)) DEALLOCATE(XPT)
+      IF (ALLOCATED(FLOC)) DEALLOCATE(FLOC)
+!$OMP END PARALLEL
 !
       IF (ALLOCATED(FLUX)) DEALLOCATE(FLUX)
-      IF (ALLOCATED(FLOC)) DEALLOCATE(FLOC)
 !
       IF (ALLOCATED(EBLOC)) DEALLOCATE(EBLOC)
 !
@@ -5295,15 +5351,15 @@
       REAL :: SUMWW      ! sum of the weights                             40.86
       INTEGER :: INDX(1:4)     ! grid counters for the 4 corners          40.86
       INTEGER :: JX(1:4), JY(1:4)  ! grid counters for the 4 corners      40.86
-      INTEGER :: JC            ! corner counter                           40.86
+      INTEGER :: JC, JC1, NACT, IND1
+      REAL :: W1
       SAVE IENT
       DATA IENT /0/
-      CALL STRACE (IENT, 'SWOINA')
+      IF (LTRACE) CALL STRACE (IENT, 'SWOINA')
 !
       EXCPT = .FALSE.                                                     40.86
       WW(1:4) = 0.                                                        40.86
       SUMWW = 0.                                                          40.86
-      ACLOC = 0.                                                          40.86
       JX1 = INT(XC+3.) - 2
       JX2 = JX1+1
       SX2 = XC + 1. - FLOAT(JX1)
@@ -5349,12 +5405,6 @@
 !
 !      *** Using indirect addressing for AC2   ***
 !
-      DO 91 ISIGM = 1, MSC                                                30.72
-        DO 90 ID  = 1, MDC
-          ACLOC(ID,ISIGM) = 0.
-  90    CONTINUE                                                          30.72
-  91  CONTINUE                                                            30.72
-!
       IF (.NOT.EXCPT) THEN
          JX(1) = JX1                                                      40.86
          JY(1) = JY1                                                      40.86
@@ -5387,28 +5437,78 @@
          SUMWW = SUM(WW(1:4))                                             40.86
          IF (.NOT.EXCPT) THEN
            IF (SUMWW.GT.0.01) THEN                                        40.86
+             NACT = 0
+             JC1 = 1
              DO JC = 1, 4
                IF (WW(JC).GT.1.E-6) THEN
+                 NACT = NACT+1
+                 IF (NACT.EQ.1) JC1 = JC
+               ENDIF
+             ENDDO
+             IF (NACT.EQ.1) THEN
+               W1 = WW(JC1)
+               IND1 = INDX(JC1)
+               IF (W1.EQ.1.) THEN
+               DO ISIGM = 1, MSC
+!$OMP SIMD
+                 DO ID = 1, MDC
+                   ACLOC(ID,ISIGM) = AC2(ID,ISIGM,IND1)
+                 ENDDO
+               ENDDO
+               ELSE IF (SUMWW.LT.0.999999) THEN
+               DO ISIGM = 1, MSC
+!$OMP SIMD
+                 DO ID = 1, MDC
+                   ACLOC(ID,ISIGM) = W1*AC2(ID,ISIGM,IND1)/SUMWW
+                 ENDDO
+               ENDDO
+               ELSE
+               DO ISIGM = 1, MSC
+!$OMP SIMD
+                 DO ID = 1, MDC
+                   ACLOC(ID,ISIGM) = W1*AC2(ID,ISIGM,IND1)
+                 ENDDO
+               ENDDO
+               ENDIF
+             ELSE IF (NACT.GT.1) THEN
+             W1 = WW(JC1)
+             IND1 = INDX(JC1)
+             DO ISIGM = 1, MSC
+!$OMP SIMD
+               DO ID = 1, MDC
+                 ACLOC(ID,ISIGM) = W1*AC2(ID,ISIGM,IND1)
+               ENDDO
+             ENDDO
+             DO JC = JC1+1, 4
+               IF (WW(JC).GT.1.E-6) THEN
+                 W1 = WW(JC)
+                 IND1 = INDX(JC)
                  DO ISIGM = 1, MSC
+!$OMP SIMD
                    DO ID = 1, MDC
                      ACLOC(ID,ISIGM) = ACLOC(ID,ISIGM) +
-     &                        WW(JC)*AC2(ID,ISIGM,INDX(JC))
+     &                                  W1*AC2(ID,ISIGM,IND1)
                    ENDDO
                  ENDDO
                ENDIF
              ENDDO
              IF (SUMWW.LT.0.999999) THEN
                DO ISIGM = 1, MSC
+!$OMP SIMD
                  DO ID = 1, MDC
                    ACLOC(ID,ISIGM) = ACLOC(ID,ISIGM) / SUMWW
                  ENDDO
                ENDDO
+             ENDIF
+             ELSE
+               ACLOC = 0.
              ENDIF
            ELSE
              EXCPT =  .TRUE.
            ENDIF
          ENDIF
       ENDIF
+      IF (EXCPT) ACLOC = 0.
       IF (ITEST.GE. 10) WRITE (PRTEST, 89)
      &   XC, YC, (JX(JC), JY(JC), WW(JC), INDX(JC), CROSS(JC), JC=1,4),
      &   SUMWW
@@ -5553,13 +5653,14 @@
 !
       INTEGER MIP, VOQR(*) ,KGRPNT(MXC,MYC)                               30.21
       INTEGER IONOD(*)                                                    40.31
-      REAL    AC2(MDC,MSC,MCGRD), CG(*), DEP2(MCGRD), NE(*), NED(*)
+      REAL    AC2(MDC,MSC,MCGRD), CG(MSC), DEP2(MCGRD), NE(MSC),
+     &        NED(MSC)
       REAL    HS(MCGRD)
       REAL    SPCDIR(MDC,6)                                               30.82
       REAL    SPCSIG(MSC)                                                 30.72
       REAL    XC(MIP), YC(MIP)
       REAL    XCGRID(MXC,MYC), YCGRID(MXC,MYC)                            30.72
-      REAL    VOQ(MIP,*), WK(*)
+      REAL    VOQ(MIP,*), WK(MSC)
       LOGICAL    EQREAL                                                   30.72
 !
 !  5. Parameter variables
@@ -5687,12 +5788,22 @@
 !
       SAVE IENT
       DATA IENT /0/
-      CALL STRACE (IENT, 'SWOEXF')
+      IF (LTRACE) CALL STRACE (IENT, 'SWOEXF')
 !
       IVTYPE = 20
 !
 !     loop over all output points
 !
+!$OMP PARALLEL DO DEFAULT(SHARED)
+!$OMP& PRIVATE(WK, CG, NE, NED, ACWAV, ACWI, ACWJ, ACWX, ACWY, DDET,
+!$OMP& DDI, DDJ, DDX, DDY, DIX, DIY, DJX, DJY, DS2, DXI, DXJ, DYI,
+!$OMP& DYJ, DEP, DEPLOC, FX, FY, FXADD, FYADD, NAX, NAY, RRDI, RRDJ,
+!$OMP& SIG, SXLO, SXUP, SYLO, SYUP, CSLAT, ID, IND1, IND2, IND3,
+!$OMP& IND4, IND5, IND6, IND7, IND8, IND9, IP, IS, JX, JXLO, JXUP,
+!$OMP& JY, JYLO, JYUP, ONX, ONY, OK5, OK6, OK7, OK8, OK9)
+!$OMP& SCHEDULE(DYNAMIC,64)
+!$OMP& IF(MIP.GE.64 .AND. .NOT.LTRACE .AND. ITEST.LT.80 .AND.
+!$OMP&    IOUTES.LT.20)
       DO 800 IP=1,MIP
         DEP = VOQ(IP,VOQR(4))
         IF (DEP.LE.0.)                  GOTO 700
@@ -5943,15 +6054,33 @@
  100      CONTINUE
         ENDIF
 !
+        IF (ONX.AND.ONY) THEN
+          DO ID = 1, MDC
+            DO IS = 1, MSC
+              SIG = SPCSIG(IS)
+              ACWAV = AC2(ID,IS,IND9)
+              ACWI = RRDI*(AC2(ID,IS,IND6)-AC2(ID,IS,IND5))
+              ACWJ = RRDJ*(AC2(ID,IS,IND8)-AC2(ID,IS,IND7))
+              ACWX = ACWI*DIX + ACWJ*DJX
+              ACWY = ACWI*DIY + ACWJ*DJY
+              NAX = NE(IS)*ACWX + NED(IS)*DDX*ACWAV
+              NAY = NE(IS)*ACWY + NED(IS)*DDY*ACWAV
+              FXADD = -((SPCDIR(ID,4)+1.)*NAX-0.5*ACWX+
+     &                  SPCDIR(ID,5)*NAY)*SIG
+              FYADD = -((SPCDIR(ID,6)+1.)*NAY-0.5*ACWY+
+     &                  SPCDIR(ID,5)*NAX)*SIG
+              FX = FX + SIG*FXADD
+              FY = FY + SIG*FYADD
+            ENDDO
+          ENDDO
+        ELSE
         DO 300 ID  = 1, MDC
           DO 290 IS = 1, MSC                                              30.81 18/MAR
             SIG = SPCSIG(IS)                                              30.72
 !
 !           ACWAV is local action density
 !
-            IF (ONX.AND.ONY) THEN
-               ACWAV = AC2(ID,IS,IND9)
-            ELSE IF (ONX) THEN
+            IF (ONX) THEN
                ACWAV = SYLO * AC2(ID,IS,IND7) +
      &                 SYUP * AC2(ID,IS,IND8)
             ELSE IF (ONY) THEN
@@ -6012,6 +6141,7 @@
             FY = FY + SIG * FYADD                                         20.35
  290      CONTINUE
  300    CONTINUE
+        ENDIF
 !
         FX = RHO * GRAV * FX * DDIR * FRINTF                              20.77
         FY = RHO * GRAV * FY * DDIR * FRINTF                              20.77
@@ -6025,6 +6155,7 @@
         VOQ(IP,VOQR(IVTYPE)+1) = OVEXCV(IVTYPE)
 !
  800  CONTINUE
+!$OMP END PARALLEL DO
 !
       RETURN
 !     end of subroutine SWOEXF

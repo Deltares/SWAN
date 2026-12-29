@@ -51,6 +51,13 @@ beeafae242c1578ca060a1b2093b34d6a578d575 | 2026-11-22 | Speed up the sweep: no d
 66b794dff4c7f333036cb3548e396b5293b6d520 | 2026-11-22 | Compute in the sweep only what the run reads
 
 c04cb8de2e9f51f9753784fa4121ac9c9d940d65	Komen stationary sweeps, similar to bigwave2	~1.20×
+The major optimizations are adapted across the four committed parts, but some fork optimizations remain, including:
+
+SIMD precomputation of bottom-friction factors in SBOT.
+Frequency-vectorized source assembly and factor precomputation in SWSNL2.
+SIMD fallback paths for varying windows, and full-copy under-relaxation in SOLPRE.
+8586b3bb7fbc03aecadab5728c280f25f97087af | 2026-11-24 | Parallelise and speed up SWAN output calculation and spectral partitioning
+
 
 -- will not migrate
 d1325b307126c8e07be8661cee302186a8b96950 | 2026-11-22 | Vectorise the spectral velocities on unstructured grids
@@ -60,7 +67,6 @@ c6a914f50bc2702e65d97c25043f105a85f40b0c | 2026-11-23 | Stop asking the heap for
 
 -- unmigrated
 22fedc8774da9626a19143d9608b30d7d1b08767 | 2026-11-23 | Speed up nonstationary runs: dispersion cache, SWSIP and SIMD propagation
-8586b3bb7fbc03aecadab5728c280f25f97087af | 2026-11-24 | Parallelise and speed up SWAN output calculation and spectral partitioning
 52270ec0deff854e1bfec5566e63674f854bc8ef | 2026-11-24 | Speed up spherical grids, secondary physics, MPI/hybrid scaling and calm nonstationary points
 8ca311fd222d0c78fa1ec0173d8c5eec94309ff7 | 2026-11-24 | Speed up the spectral sums in SINTGRL and the S&L stencil in SANDL
 70e397aef52a9bd118744977cdf9954511d63447 | 2026-11-24 | Speed up runs with a current: one packed block in SWSIP, SPROSD and STRSSI vectorised

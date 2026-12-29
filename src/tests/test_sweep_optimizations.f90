@@ -1,10 +1,10 @@
 program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
                        grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds, &
-                       mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi, fulcir, &
+                       mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi, fulcir, mxc, myc, oned, &
                        isurf, ifrsrf, igen, psurf, sweep_window_t, prepare_sweep_window
     use swcomm2, only: varmud, dyndep
-    use swcomm4, only: testfl, kspher, nptst, iptst
+    use swcomm4, only: testfl, kspher, nptst, iptst, kreptx
     use ocpcomm4, only: ltrace, itest, printf, prtest
     use m_parall, only: mxf, myf
     use m_propcache, only: prop_cache_reset, prop_cache_valid, prop_sinh2, prop_tanh2, prop_sinh2kd
@@ -35,6 +35,9 @@ program test_sweep_optimizations
     integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop, raw, caseid
     integer :: rescaled(npoints), expected_rescaled(npoints)
     type(sweep_window_t) :: window
+    integer :: output_grid(2,2)
+    real :: output_action(ndir,nfreq)
+    logical :: crossing(4), exception
 
     mdc = ndir
     msc = nfreq
@@ -710,6 +713,30 @@ program test_sweep_optimizations
         if (any(abs(action-expected) > 2.e-6*max(abs(expected),1.e-30)) .or. &
             any(rescaled /= expected_rescaled)) error stop 'RESCALE shared window mismatch'
     end do
+    mxc = 2
+    myc = 2
+    oned = .false.
+    kreptx = 0
+    depmin = 0.05
+    depth = 20.
+    output_grid = reshape([2, 3, 4, 5], [2, 2])
+    crossing = .false.
+    do point = 1, npoints
+        action(:,:,point) = real(point)
+    end do
+    call swoina(0., 0., action, output_action, output_grid, depth, crossing, exception)
+    if (exception .or. any(output_action /= 2.)) error stop 'SWOINA grid point copy differs'
+    call swoina(0.5, 0.5, action, output_action, output_grid, depth, crossing, exception)
+    if (exception .or. any(output_action /= 3.5)) error stop 'SWOINA interpolation differs'
+    crossing(1) = .true.
+    call swoina(0.5, 0.5, action, output_action, output_grid, depth, crossing, exception)
+    if (exception .or. any(abs(output_action-4.) > 1.e-6)) &
+        error stop 'SWOINA obstacle interpolation differs'
+    crossing = .false.
+    depth(3) = 0.
+    output_action = -1.
+    call swoina(0.5, 0.5, action, output_action, output_grid, depth, crossing, exception)
+    if (.not.exception .or. any(output_action /= 0.)) error stop 'SWOINA dry point is not cleared'
     close(printf)
     print *, 'Sweep optimization regression passed'
 contains

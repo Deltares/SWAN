@@ -125,6 +125,7 @@
       MODULE SWPARTMD
 !
       USE W3ODATMD, ONLY: IHMAX, HSPMIN, WSMULT                           41.62
+      USE OCPCOMM4, ONLY: LTRACE
 !
 !   --|-----------------------------------------------------------|--
 !     | Delft University of Technology                            |
@@ -226,12 +227,52 @@
 !                                                                      *
       SUBROUTINE SWPART ( SPEC, UABS, UDIR, DEPTH, WN, SPCSIG, SPCDIR,
      &                    NP, XP, DIMXP )
+      USE SWCOMM3, ONLY: MSC, MDC
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: DIMXP
+      INTEGER, INTENT(OUT) :: NP
+      REAL, INTENT(IN) :: SPEC(MSC,MDC), UABS, UDIR, DEPTH, WN(MSC),
+     &                    SPCSIG(MSC), SPCDIR(MDC,6)
+      REAL, INTENT(OUT) :: XP(7,0:DIMXP)
+      REAL :: ZP(MSC*MDC)
+      INTEGER :: ITH
+
+      DO ITH = 1, MDC
+        ZP(1+(ITH-1)*MSC:ITH*MSC) = SPEC(:,ITH)
+      ENDDO
+      CALL SWPART_CORE (ZP, UABS, UDIR, DEPTH, WN, SPCSIG, SPCDIR,
+     &                  NP, XP, DIMXP)
+      END SUBROUTINE SWPART
+
+      SUBROUTINE SWPART_ACLOC (ACLOC, UABS, UDIR, DEPTH, WN, SPCSIG,
+     &                         SPCDIR, NP, XP, DIMXP)
+      USE SWCOMM3, ONLY: MSC, MDC
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: DIMXP
+      INTEGER, INTENT(OUT) :: NP
+      REAL, INTENT(IN) :: ACLOC(MDC,MSC), UABS, UDIR, DEPTH, WN(MSC),
+     &                    SPCSIG(MSC), SPCDIR(MDC,6)
+      REAL, INTENT(OUT) :: XP(7,0:DIMXP)
+      REAL :: ZP(MSC*MDC)
+      INTEGER :: IS, ITH
+
+      DO IS = 1, MSC
+        DO ITH = 1, MDC
+          ZP(IS+(ITH-1)*MSC) = ACLOC(ITH,IS)
+        ENDDO
+      ENDDO
+      CALL SWPART_CORE (ZP, UABS, UDIR, DEPTH, WN, SPCSIG, SPCDIR,
+     &                  NP, XP, DIMXP)
+      END SUBROUTINE SWPART_ACLOC
+
+      SUBROUTINE SWPART_CORE (ZP, UABS, UDIR, DEPTH, WN, SPCSIG,
+     &                        SPCDIR, NP, XP, DIMXP)
 !                                                                      *
 !***********************************************************************
 !
       USE W3ODATMD, ONLY: WSCUT, FLCOMB                                   41.62
       USE SWCOMM3 , ONLY: MSC, MDC                                        41.62
-      USE OCPCOMM4, ONLY: PRINTF                                          41.62
+      USE OCPCOMM4, ONLY: PRINTF
 !
 !
 !   --|-----------------------------------------------------------|--
@@ -304,7 +345,7 @@
 
       INTEGER, INTENT(OUT)          :: NP
       INTEGER, INTENT(IN)           :: DIMXP
-      REAL, INTENT(IN)              :: SPEC(MSC,MDC), WN(MSC), UABS,
+      REAL, INTENT(IN)              :: ZP(MSC*MDC), WN(MSC), UABS,
      &                                 UDIR, DEPTH
       REAL, INTENT(OUT)             :: XP(7,0:DIMXP)
       REAL, INTENT(IN)              :: SPCDIR(MDC,6)                      41.62
@@ -316,12 +357,12 @@
 !
 !  7. Local variables
 
-      INTEGER                 :: IENT, ITH, IMI(MSC*MDC), IMD(MSC*MDC),
+      INTEGER                 :: IENT, IMI(MSC*MDC), IMD(MSC*MDC),
      &                           IMO(MSC*MDC), IND(MSC*MDC), NP_MAX,
      &                           IP, IT(1), INDEX(DIMXP), NWS,
      &                           IPW, IPT, ISP
       INTEGER                 :: PMAP(DIMXP)
-      REAL                    :: ZP(MSC*MDC), ZMIN, ZMAX, Z(MSC*MDC),
+      REAL                    :: ZMIN, ZMAX,
      &                           FACT, WSMAX, HSMAX
       REAL                    :: TP(7,DIMXP)                              41.62  extended from TP(6,1:DIMXP)
 
@@ -355,7 +396,7 @@
 !
       SAVE IENT
       DATA IENT /0/
-      CALL STRACE (IENT, 'SWPART')
+      IF (LTRACE) CALL STRACE (IENT, 'SWPART')
 !
       NP     = 0
       XP     = 0.
@@ -364,20 +405,17 @@
 ! 1.  Process input spectrum
 ! 1.a 2-D to 1-D spectrum
 !
-      DO ITH=1, MDC
-        ZP(1+(ITH-1)*MSC:ITH*MSC) = SPEC(:,ITH)
-      END DO
-!
 ! 1.b Invert spectrum and 'digitize'
 !
       ZMIN   = MINVAL ( ZP )
       ZMAX   = MAXVAL ( ZP )
       IF ( ZMAX-ZMIN .LT. 1.E-9 ) RETURN
 !
-      Z      = ZMAX - ZP
-!
       FACT   = REAL(IHMAX-1) / ( ZMAX - ZMIN )
-      IMI    = MAX ( 1 , MIN ( IHMAX , NINT ( 1. + Z*FACT ) ) )
+      DO ISP=1, MSC*MDC
+        IMI(ISP) = MAX(1, MIN(IHMAX,
+     &             NINT(1. + (ZMAX-ZP(ISP))*FACT)))
+      ENDDO
 !
 ! 1.c Sort digitized image
 !
@@ -387,7 +425,7 @@
 ! 2.  Perform partitioning
 ! 2.a Update nearest neighbor info as needed
 !
-      CALL PTNGHB
+      IF (MK.NE.MSC .OR. MTH.NE.MDC) CALL PTNGHB
 !
 ! 2.b Incremental flooding
 !
@@ -475,7 +513,7 @@
       RETURN
 !
 !     end of subroutine SWPART
-      END SUBROUTINE SWPART
+      END SUBROUTINE SWPART_CORE
 
 !***********************************************************************
 !                                                                      *
@@ -552,8 +590,7 @@
 !  7. Local variables
 !
       INTEGER                 :: I, IN, IV
-      INTEGER                 :: NUMV(IHMAX), IADDR(IHMAX),
-     &                           IORDER(MSC*MDC)
+      INTEGER                 :: NUMV(IHMAX), IADDR(IHMAX)
 !
 !  8. Subroutines and functions used
 !
@@ -599,16 +636,12 @@
       DO I=1, MSC*MDC
         IV        = IMI(I)
         IN        = IADDR(IV)
-        IORDER(I) = IN
+        IND(IN)   = I
         IADDR(IV) = IN + 1
       END DO
 !
 ! -------------------------------------------------------------------- /
 ! d.  Sort points
-!
-      DO I=1, MSC*MDC
-        IND(IORDER(I)) = I
-      END DO
 !
       RETURN
 !     end of subroutine PTSORT
@@ -716,7 +749,7 @@
 !
       SAVE IENT
       DATA IENT /0/
-      CALL STRACE (IENT, 'PTNGHB')
+      IF (LTRACE) CALL STRACE (IENT, 'PTNGHB')
 ! -------------------------------------------------------------------- /
 ! a.  Check on need of processing
 !
@@ -925,10 +958,11 @@
 !
       INTEGER                 :: IENT, MASK, INIT, IWSHED, IMD(MSC*MDC),
      &                           IC_LABEL, IFICT_PIXEL, M, IH, MSAVE,
-     &                           IP, I, IPP, IC_DIST, IEMPTY, IPPP,
+     &                           MEND, NSPC, IP, I, IPP, IC_DIST, IPPP,
      &                           JL, JN, IPT, J
-      INTEGER                 :: IQ(MSC*MDC), IQ_START, IQ_END
+      INTEGER                 :: IQ(2*MSC*MDC+1), IQ_START, IQ_END
       REAL                    :: ZPMAX, EP1, DIFF
+      LOGICAL                 :: HAS_WSHED, HAS_ZERO
 !
 !  8. Subroutines and functions used
 !
@@ -954,10 +988,11 @@
 !
       SAVE IENT
       DATA IENT /0/
-      CALL STRACE (IENT, 'PT_FLD')
+      IF (LTRACE) CALL STRACE (IENT, 'PT_FLD')
 ! -------------------------------------------------------------------- /
 ! 0.  Initializations
 !
+      NSPC        = MSC*MDC
       MASK        = -2
       INIT        = -1
       IWSHED      =  0
@@ -968,6 +1003,7 @@
 !
       IQ_START    =  1
       IQ_END      =  1
+      HAS_WSHED   = .FALSE.
 !
       ZPMAX       = MAXVAL ( ZP )
 !
@@ -977,7 +1013,11 @@
       M      =  1
 !
       DO IH=1, IHMAX
+        IF (M.GT.NSPC) EXIT
+        IF (IMI(IND(M)).NE.IH) CYCLE
         MSAVE  = M
+        IQ_START = 1
+        IQ_END = 1
 !
 ! 1.a Pixels at level IH
 !
@@ -996,37 +1036,40 @@
             IPP    = NEIGH(I,IP)
             IF ( (IMO(IPP).GT.0) .OR. (IMO(IPP).EQ.IWSHED) ) THEN
                 IMD(IP) = 1
-                CALL FIFO_ADD (IP)
+                IQ(IQ_END) = IP
+                IQ_END = IQ_END+1
                 EXIT
             END IF
           END DO
 !
-          IF ( M+1 .GT. MSC*MDC ) THEN
-              EXIT
-          ELSE
-              M = M + 1
-          END IF
+          M = M + 1
+          IF (M.GT.NSPC) EXIT
 !
         END DO
+        MEND = M-1
 !
 ! 1.b Process the queue
 !
+        IF (IQ_START.NE.IQ_END) THEN
         IC_DIST = 1
-        CALL FIFO_ADD (IFICT_PIXEL)
+        IQ(IQ_END) = IFICT_PIXEL
+        IQ_END = IQ_END+1
 !
         DO
-          CALL FIFO_FIRST (IP)
+          IP = IQ(IQ_START)
+          IQ_START = IQ_START+1
 !
 !     Check for end of processing
 !
           IF ( IP .EQ. IFICT_PIXEL ) THEN
-              CALL FIFO_EMPTY (IEMPTY)
-              IF ( IEMPTY .EQ. 1 ) THEN
+              IF ( IQ_START.EQ.IQ_END ) THEN
                   EXIT
               ELSE
-                  CALL FIFO_ADD (IFICT_PIXEL)
+                  IQ(IQ_END) = IFICT_PIXEL
+                  IQ_END = IQ_END+1
                   IC_DIST = IC_DIST + 1
-                  CALL FIFO_FIRST (IP)
+                  IP = IQ(IQ_START)
+                  IQ_START = IQ_START+1
               END IF
           END IF
 !
@@ -1047,32 +1090,33 @@
                         IMO(IP) = IMO(IPP)
                     ELSE IF (IMO(IP) .NE. IMO(IPP)) THEN
                         IMO(IP) = IWSHED
+                        HAS_WSHED = .TRUE.
                     END IF
 !
                 ELSE IF (IMO(IP) .EQ. MASK) THEN
 !
                     IMO(IP) = IWSHED
+                    HAS_WSHED = .TRUE.
 !
                 END IF
 !
             ELSE IF ( (IMO(IPP).EQ.MASK) .AND. (IMD(IPP).EQ.0) ) THEN
 !
                  IMD(IPP) = IC_DIST + 1
-                 CALL FIFO_ADD (IPP)
+                 IQ(IQ_END) = IPP
+                 IQ_END = IQ_END+1
 !
             END IF
 !
           END DO
 !
         END DO
+        ENDIF
 !
 ! 1.c Check for mask values in IMO to identify new basins
 !
-        M = MSAVE
-!
-        DO
+        DO M = MSAVE, MEND
           IP     = IND(M)
-          IF ( IMI(IP) .NE. IH ) EXIT
           IMD(IP) = 0
 !
           IF (IMO(IP) .EQ. MASK) THEN
@@ -1080,20 +1124,22 @@
 ! ... New label for pixel
 !
               IC_LABEL = IC_LABEL + 1
-              CALL FIFO_ADD (IP)
+              IQ_START = 1
+              IQ_END = 2
+              IQ(1) = IP
               IMO(IP) = IC_LABEL
 !
 ! ... and all connected to it ...
 !
-              DO
-                CALL FIFO_EMPTY (IEMPTY)
-                IF ( IEMPTY .EQ. 1 ) EXIT
-                CALL FIFO_FIRST (IPP)
+              DO WHILE (IQ_START.NE.IQ_END)
+                IPP = IQ(IQ_START)
+                IQ_START = IQ_START+1
 !
                 DO I=1, NEIGH(9,IPP)
                   IPPP   = NEIGH(I,IPP)
                   IF ( IMO(IPPP) .EQ. MASK ) THEN
-                      CALL FIFO_ADD (IPPP)
+                      IQ(IQ_END) = IPPP
+                      IQ_END = IQ_END+1
                       IMO(IPPP) = IC_LABEL
                   END IF
                 END DO
@@ -1102,13 +1148,8 @@
 !
           END IF
 !
-          IF ( M + 1 .GT. MSC*MDC ) THEN
-              EXIT
-          ELSE
-              M = M + 1
-          END IF
-!
         END DO
+        M = MEND+1
 !
       END DO
 !
@@ -1117,11 +1158,12 @@
 !     use original input to check which group to affiliate with 0
 !     Soring changes first in IMD to assure symetry in adjustment
 !
+      IF (HAS_WSHED) THEN
       DO J=1, 5
-        IMD    = IMO
-        DO JL=1 , MSC*MDC
-          IPT    = -1
+        HAS_ZERO = .FALSE.
+        DO JL=1 , NSPC
           IF ( IMO(JL) .EQ. 0 ) THEN
+              IPT    = -1
               EP1    = ZPMAX
               DO JN=1, NEIGH (9,JL)
                 DIFF   = ABS ( ZP(JL) - ZP(NEIGH(JN,JL)))
@@ -1130,62 +1172,25 @@
                     IPT    = JN
                 END IF
               END DO
-              IF ( IPT .GT. 0 ) IMD(JL) = IMO(NEIGH(IPT,JL))
+              IF ( IPT .GT. 0 ) THEN
+                IMD(JL) = IMO(NEIGH(IPT,JL))
+              ELSE
+                IMD(JL) = 0
+                HAS_ZERO = .TRUE.
+              ENDIF
+          ELSE
+              IMD(JL) = IMO(JL)
           END IF
         END DO
         IMO    = IMD
-        IF ( MINVAL(IMO) .GT. 0 ) EXIT
+        IF (.NOT.HAS_ZERO) EXIT
       END DO
+      ENDIF
 !
       NPART = IC_LABEL
 !
       RETURN
 !
-      CONTAINS
-!/ ------------------------------------------------------------------- /
-      SUBROUTINE FIFO_ADD ( IV )
-!
-!     Add point to FIFO queue
-!
-      INTEGER, INTENT(IN)      :: IV
-!
-      IQ(IQ_END) = IV
-!
-      IQ_END = IQ_END + 1
-      IF ( IQ_END .GT. MSC*MDC ) IQ_END = 1
-!
-      RETURN
-      END SUBROUTINE
-!/ ------------------------------------------------------------------- /
-      SUBROUTINE FIFO_EMPTY ( IEMPTY )
-!
-!     Check if queue is empty
-!
-      INTEGER, INTENT(OUT)     :: IEMPTY
-!
-      IF ( IQ_START .NE. IQ_END ) THEN
-        IEMPTY = 0
-      ELSE
-        IEMPTY = 1
-      END IF
-!
-      RETURN
-      END SUBROUTINE
-!/ ------------------------------------------------------------------- /
-      SUBROUTINE FIFO_FIRST ( IV )
-!
-!     Get point out of queue
-!
-      INTEGER, INTENT(OUT)     :: IV
-!
-      IV = IQ(IQ_START)
-!
-      IQ_START = IQ_START + 1
-      IF ( IQ_START .GT. MSC*MDC ) IQ_START = 1
-!
-      RETURN
-      END SUBROUTINE
-
 !     end of subroutine PT_FLD
       END SUBROUTINE PT_FLD
 
@@ -1288,7 +1293,8 @@
      &                           EFPMAX(0:NPI), FCDIR(MDC)
       REAL                    :: SUMFK(MSC,0:NPI), SUMEK(0:NPI)           41.62
       REAL                    :: HS, XL, XH, XL2, XH2, EL, EH, DENOM,
-     &                           SIGP, WNP, CGP, UPAR, C(MSC), RD, FACT
+     &                           SIGP, WNP(MSC), CGP, UPAR, C(MSC), RD,
+     &                           FACT, SIGMID
       REAL                    :: DS, FTE                                  41.62
 !
 !  8. Subroutines and functions used
@@ -1315,7 +1321,7 @@
 !
       SAVE IENT
       DATA IENT /0/
-      CALL STRACE (IENT, 'PTMEAN')
+      IF (LTRACE) CALL STRACE (IENT, 'PTMEAN')
 ! -------------------------------------------------------------------- /
 ! 1.  Check on need of processing
 !
@@ -1366,24 +1372,29 @@
 ! 3.a Integrals
 !     NOTE: Factor DDIR only used in Hs computation
 !
+      DO IS=2, MSC
+        WNP(IS) = WN(IS)**OUTPAR(3)
+      ENDDO
       DO IS=2, MSC                                                        41.62
+        DS = SPCSIG(IS)*FRINTF
+        SIGMID = 0.5*(SPCSIG(IS-1)+SPCSIG(IS))
         DO ITH=1, MDC
           ISP    = IS + (ITH-1)*MSC
+          IF (ZP(ISP).EQ.0.) CYCLE
           IP     = IMO(ISP)
-          DS     = SPCSIG(IS) * FRINTF
           FACT   = MAX ( 0. , MIN ( 1. ,
-     &      1.-( FCDIR(ITH) - 0.5*(SPCSIG(IS-1)+SPCSIG(IS)) )/DS) )
+     &      1.-( FCDIR(ITH) - SIGMID )/DS) )
           SUMF (IS, 0) = SUMF (IS, 0) + ZP(ISP)
           SUMFW(IS, 0) = SUMFW(IS, 0) + ZP(ISP) * FACT
           SUMFX(IS, 0) = SUMFX(IS, 0) + ZP(ISP) * SPCDIR(ITH,2)
           SUMFY(IS, 0) = SUMFY(IS, 0) + ZP(ISP) * SPCDIR(ITH,3)
-          SUMFK(IS, 0) = SUMFK(IS, 0) + ZP(ISP) * WN(IS)**OUTPAR(3)       41.62 !WLEN - tail not added
+          SUMFK(IS, 0) = SUMFK(IS, 0) + ZP(ISP) * WNP(IS)
           IF ( IP .EQ. 0 ) CYCLE
           SUMF (IS,IP) = SUMF (IS,IP) + ZP(ISP)
           SUMFW(IS,IP) = SUMFW(IS,IP) + ZP(ISP) * FACT
           SUMFX(IS,IP) = SUMFX(IS,IP) + ZP(ISP) * SPCDIR(ITH,2)
           SUMFY(IS,IP) = SUMFY(IS,IP) + ZP(ISP) * SPCDIR(ITH,3)
-          SUMFK(IS,IP) = SUMFK(IS,IP) + ZP(ISP) * WN(IS)**OUTPAR(3)       41.62 !WLEN - tail not added
+          SUMFK(IS,IP) = SUMFK(IS,IP) + ZP(ISP) * WNP(IS)
         END DO
       END DO
 !>      SUMF(MSC+1,:) = SUMF(MSC,:) * FACHFE                                41.62 !Tail addition deativated
@@ -1461,7 +1472,9 @@
 ! Escape locations read errors --------------------------------------- *
 !
  2000 CONTINUE
+!$OMP CRITICAL(SWAN_OUTPUT_ERROR)
       WRITE (PRINTF,1000) NPO+1                                           41.62
+!$OMP END CRITICAL(SWAN_OUTPUT_ERROR)
       RETURN
 !
 ! Formats

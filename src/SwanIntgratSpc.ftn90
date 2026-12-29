@@ -153,7 +153,9 @@ real function SwanIntgratSpc ( p, fmin, fmax, spcsig, theta, wpar, ecs, uloc, vl
           if ( MSC > 3 ) then
              !
              if ( PWTAIL(1) <= q ) then
+                !$omp critical(swan_output_error)
                 call msgerr (2, ' power of moment is too large compared to tail power')
+                !$omp end critical(swan_output_error)
                 SwanIntgratSpc = -999.
                 return
              endif

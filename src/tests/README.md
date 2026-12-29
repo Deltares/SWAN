@@ -67,6 +67,11 @@ four-thread sweep outputs must still be identical.
 Pass `--baseline <executable>` for an additional pre-change comparison. Run it with
 `ctest --test-dir <build> -R "^swan_structured_wavefront$"`.
 
+The `swan_output_optimizations` test compares structured grid and off-grid
+BLOCK and TABLE output, including dry points, forces, energy transport and
+spectral partitions, with one and four threads and diagnostic and trace fallback.
+Pass `--baseline <executable>` to compare against a pre-change executable.
+
 The `swan_budget_points` integration test compares sparse budget requests with
 a full-grid budget for regular, curvilinear, current-driven, and nonstationary
 grids using four threads, and checks the test-point fallback. Run it with
@@ -89,6 +94,8 @@ whitecapping, refraction, solver preparation, and rescaling with reference
 paths, including wrapped windows and budget output. Shared sweep-window
 metadata is checked for wrapped, partial-frequency, empty, and varying
 windows, including the no-current shortcut.
+It also checks output-spectrum interpolation at grid points, off-grid points,
+obstacles, and dry points.
 
 ## Fortran coding profile and compatibility
 
