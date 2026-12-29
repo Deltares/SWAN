@@ -40,7 +40,8 @@ The `swan_dia_workspace` test checks that all three DIA variants produce the
 same sources with cleared and poisoned work arrays. It covers sector sweeps
 and full-circle sweeps with wrapped frequency-dependent direction windows.
 For DIA2 it also checks the factored interactions and frequency tail against
-direct expressions.
+direct expressions, grouped spectrum copies across the direction seam,
+asymmetric and restricted interaction ranges, and the large-frequency fallback.
 Build `swan_dia_workspace_test` and run
 `ctest --test-dir <build> -R "^swan_dia_workspace$"` to run it independently.
 
