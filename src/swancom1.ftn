@@ -3180,6 +3180,7 @@
       LOGICAL  LPREDT
       LOGICAL  SL_SAME_LEVELS
       LOGICAL  FULL_SPROXY, EXACT_SECTOR, OBST_DIRTY, CACHE_WIND
+      TYPE(SWEEP_WINDOW_T) WINDOW
 !
       INTEGER :: XYTST(2*NPTST) ,IDCMIN(MSC)                              40.22
       INTEGER :: IDCMAX(MSC)    ,ISCMIN(MDC)    ,ISCMAX(MDC)
@@ -3623,6 +3624,9 @@
      &             SPCDIR          ,RDX              ,RDY           ,     40.41 30.72
      &             KGRPNT, EXACT_SECTOR                                   40.13
      &                                                              )
+!     SWPSEL copies the first-frequency sector when there is no current.
+      CALL PREPARE_SWEEP_WINDOW (ISSTOP, IDCMIN, IDCMAX, WINDOW,
+     &     ICUR.LE.0 .AND. EXACT_SECTOR .AND. ISSTOP.EQ.MSC)
 !TIMG      CALL SWTSTO(112)                                                    40.23
 
 !     Only the propagation scheme reads velocities at other stencil
@@ -3870,7 +3874,7 @@
      &  COMPDA(1,JAICE2)    ,COMPDA(1,JHICE2)    ,                        41.75
      &  COMPDA(1,JURSEL)    ,LSWMAT(1,1,JABIN)   ,REFLSO              ,   40.41 40.03
      &  COMPDA(1,JTAUW)     ,COMPDA(1,JBIPH)                              41.97
-     & ,URMSTOP                                                           40.88
+     & ,URMSTOP, WINDOW                                                   40.88
      &                                                                )   30.21
         ENDIF
         IF ( IQCM.GT.0 .OR. IGEN.EQ.4 ) THEN                              41.90
@@ -3890,7 +3894,7 @@
      &  SMEBRK              , KTETA               , KMESPC            ,
      &  CFT                 , RFT                 , SFT               ,
      &  WFT                 , WSAVE               , CFD               ,
-     &  WFD                 , WSAVD
+     &  WFD                 , WSAVD               , WINDOW
      &                                                                )
         ENDIF
 !TIMG        CALL SWTSTO(117)                                                  40.23
@@ -3913,7 +3917,7 @@
      &         ITER              ,KGRPNT            ,OBREDF            ,
      &         CAX               ,CAY               ,SPCDIR            ,
      &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1),
-     &         EXACT_SECTOR )
+     &         EXACT_SECTOR, WINDOW )
         ELSE
         CALL ACTION (IDCMIN      ,IDCMAX            ,SPCSIG            ,  33.09
      &         AC2               ,CAX               ,CAY               ,
@@ -3931,7 +3935,7 @@
      &         ITER              ,KGRPNT            ,OBREDF            ,  40.41
      &         CAX1              ,CAY1              ,SPCDIR            ,  33.08
      &         CGO               ,SWMATR(1,1,JTRA0) ,SWMATR(1,1,JTRA1),   40.85 33.08
-     &         EXACT_SECTOR
+     &         EXACT_SECTOR, WINDOW
      &                                                                 )
         ENDIF
 !TIMG        CALL SWTSTO(118)                                                  40.23
@@ -3958,7 +3962,8 @@
      &              ISSTOP             ,
      &              SPCSIG,
      &              NSTATC.EQ.0 .AND. ICUR.EQ.0 .AND.
-     &              .NOT.DYNDEP .AND. FULCIR .AND. EXACT_SECTOR )        40.41 40.23
+     &              .NOT.DYNDEP .AND. FULCIR .AND. EXACT_SECTOR,
+     &              WINDOW )                                              40.41 40.23
 !TIMG        CALL SWTSTO(119)                                                  40.23
 !
         IF ( IREFR.EQ.0 .AND. ITFRE.EQ.0 ) THEN
@@ -4032,7 +4037,7 @@
           CALL SOLMAT (IDCMIN            ,IDCMAX             ,            40.00
      &                AC2                ,SWMATR(1,1,JMATR)  ,
      &                SWMATR(1,1,JMATD)  ,SWMATR(1,1,JMATU)  ,
-     &                SWMATR(1,1,JMATL)                                   40.23
+     &                SWMATR(1,1,JMATL), WINDOW                           40.23
      &                                                       )
 !TIMG          CALL SWTSTO(120)                                                40.23
 !
@@ -4057,7 +4062,8 @@
 !       *** only the sector computed is rescaled !!                ***
 !
 !TIMG        CALL SWTSTA(121)                                                  40.23
-        IF (BRESCL) CALL RESCALE(AC2, ISSTOP, IDCMIN, IDCMAX, NRSCAL)     40.23 40.00
+        IF (BRESCL) CALL RESCALE(AC2, ISSTOP, IDCMIN, IDCMAX,
+     &                           NRSCAL, WINDOW)                           40.23 40.00
 !TIMG        CALL SWTSTO(121)                                                  40.23
 !
 !       calculate propagation, generation, dissipation, redistribution
@@ -5452,7 +5458,7 @@
      &                   ITER       ,KGRPNT     ,OBREDF     ,             40.41
      &                   CAX1       ,CAY1       ,SPCDIR     ,             33.08
      &                   CGO        ,TRAC0      ,TRAC1      ,              40.85 33.08
-     &                   EXACT_SECTOR
+     &                   EXACT_SECTOR, WINDOW
      &                                                      )
 !
 !****************************************************************
@@ -5681,6 +5687,7 @@
       REAL  :: TRAC1 (1:MDC,1:MSC,1:MTRNP)                                40.85
 !
       LOGICAL  ANYBLK(MDC,MSC)     ,ANYBIN(MDC,MSC), EXACT_SECTOR
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       INTEGER NDISP
       LOGICAL WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
@@ -5804,7 +5811,7 @@
      &                  IDCMAX  ,CAD     ,IMATLA  ,IMATDA  ,IMATUA  ,
      &                  IMATRA  ,AC2     ,ISSTOP  ,
      &                  ANYBIN  ,LEAKC1  ,TRAC0   ,TRAC1   ,
-     &                  EXACT_SECTOR )                                    40.85 40.41 30.21
+     &                  EXACT_SECTOR, WINDOW )                            40.85 40.41 30.21
          ELSE IF ( PROPFL.EQ.1 ) THEN                                     40.23
             CALL SWFLXD (CAD, IMATLA, IMATDA, IMATUA, IMATRA,             40.23
      &                   AC2, DDIR, ANYBIN, LEAKC1, IDCMIN,               40.23
@@ -6428,7 +6435,7 @@
      &                   IDTOT       ,ISTOT       ,
      &                   IDDLOW      ,IDDTOP      ,
      &                   ISSTOP      ,
-     &                   SPCSIG      ,COPY_SECTOR              )          40.41 40.23
+     &                   SPCSIG      ,COPY_SECTOR, WINDOW      )          40.41 40.23
 !
 !****************************************************************
 !
@@ -6562,6 +6569,7 @@
       INTEGER  FIRST, LAST, ISEG, NSEG, SEG_LO(2), SEG_HI(2)
       REAL     ALFA, ASIG                                                 40.23
       LOGICAL  COPY_SECTOR, FAST_COPY, DO_ALFA
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       SAVE IENT
       DATA IENT/0/
@@ -6572,7 +6580,8 @@
       ALFA = PNUMS(30)                                                    40.41
       DO_ALFA = ALFA.GT.0. .AND. NSTATC.EQ.0
       FAST_COPY = COPY_SECTOR .AND. ICUR.EQ.0 .AND. FULCIR
-      IF (FAST_COPY) THEN
+      IF (FAST_COPY .AND. .NOT.(WINDOW%SAME_ALL .AND.
+     &                           WINDOW%VALID)) THEN
         DO IS = 1, MSC
           IF (IDCMIN(IS).LE.IDCMAX(IS)) THEN
             IF (IDCMIN(IS).LT.1-MDC .OR. IDCMAX(IS).GT.2*MDC
@@ -6590,14 +6599,20 @@
           IF (FIRST.GT.MDC) FIRST = FIRST-MDC
           IF (LAST.LT.1) LAST = LAST+MDC
           IF (LAST.GT.MDC) LAST = LAST-MDC
-          NSEG = 1
-          SEG_LO(1) = FIRST
-          SEG_HI(1) = LAST
-          IF (FIRST.GT.LAST) THEN
-            NSEG = 2
-            SEG_HI(1) = MDC
-            SEG_LO(2) = 1
-            SEG_HI(2) = LAST
+          IF (WINDOW%SAME_ALL .AND. WINDOW%VALID) THEN
+            NSEG = WINDOW%NSEG
+            SEG_LO = WINDOW%FIRST
+            SEG_HI = WINDOW%LAST
+          ELSE
+            NSEG = 1
+            SEG_LO(1) = FIRST
+            SEG_HI(1) = LAST
+            IF (FIRST.GT.LAST) THEN
+              NSEG = 2
+              SEG_HI(1) = MDC
+              SEG_LO(2) = 1
+              SEG_HI(2) = LAST
+            ENDIF
           ENDIF
           IF (DO_ALFA .AND. IS.LE.ISSTOP) THEN
             ASIG = ALFA*SPCSIG(IS)
@@ -6699,7 +6714,7 @@
       SUBROUTINE SOLMAT (IDCMIN     ,IDCMAX     ,                         40.00
      &                   AC2        ,IMATRA     ,
      &                   IMATDA     ,IMATUA     ,
-     &                   IMATLA                                           40.23
+     &                   IMATLA     ,WINDOW                               40.23
      &                                           )
 !
 !****************************************************************
@@ -6841,6 +6856,7 @@
 !
       REAL     SP      ,TEMP                                              40.23
       LOGICAL  SAME_RANGE
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       REAL     AC2(MDC,MSC,MCGRD)           ,
      &         IMATRA(MDC,MSC)              ,
@@ -6859,11 +6875,8 @@
 !
       ID_MIN = IDCMIN(1)
       ID_MAX = IDCMAX(1)
-      SAME_RANGE = .NOT.(ITEST.GE.120 .AND. TESTFL)
-      DO IS = 2, MSC
-        IF (IDCMIN(IS).NE.ID_MIN .OR. IDCMAX(IS).NE.ID_MAX)
-     &      SAME_RANGE = .FALSE.
-      ENDDO
+      SAME_RANGE = WINDOW%SAME_ALL .AND.
+     &             .NOT.(ITEST.GE.120 .AND. TESTFL)
 !
       IF (SAME_RANGE) THEN
         ID = MOD(ID_MIN-1+MDC,MDC) + 1
@@ -7348,7 +7361,7 @@
      &                     AICE2      ,HICE2      ,                       41.75
      &                     URSELL     ,ANYBIN     ,REFLSO     ,           40.41 40.03
      &                     TAUWV      ,BIPHAS                             41.97
-     &                    ,URMSTOP                                        40.88
+     &                    ,URMSTOP, WINDOW                                40.88
      &                                                        )           30.21
 !
 !****************************************************************
@@ -7776,6 +7789,7 @@
       INTEGER NDISP
       LOGICAL WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
       LOGICAL KEEP_BUDGET, SKIP_DISS_CLEAR
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       SAVE IENT
       DATA IENT/0/
@@ -7847,7 +7861,7 @@
      &             IMATDA   ,KWAVE    ,SPCSIG   ,UBOT     ,UX2      ,     30.72
      &             UY2      ,IDCMIN   ,IDCMAX   ,IT       ,ITER     ,     41.51
      &             SWPDIR   ,PLBTFR   ,ISSTOP   ,DISSC1   ,VARFR    ,     41.51 40.67
-     &             FRCOEF   )
+     &             FRCOEF   ,WINDOW )
       END IF
 !TIMG      CALL SWTSTO(130)                                                    40.23
 !
@@ -7909,7 +7923,8 @@
           CALL SSURF (ETOT    ,HM      ,QBLOC   ,SMEBRK  ,KTETA   ,       41.47
      &                KMESPC  ,SPCSIG  ,AC2     ,IMATRA  ,                30.81
      &                IMATDA  ,IDCMIN  ,IDCMAX  ,PLWBRK  ,
-     &                ISSTOP  ,DISSC0  ,DISSC1  ,DISBK   ,ITER    )       41.91 40.67 40.61 30.21
+     &                ISSTOP  ,DISSC0  ,DISSC1  ,DISBK   ,ITER    ,
+     &                WINDOW )                                            41.91 40.67 40.61 30.21
 !
       END IF
 !TIMG      CALL SWTSTO(131)                                                    40.23
@@ -7963,7 +7978,7 @@
      &               KWAVE   ,IMATRA  ,GENC0   ,
      &               IDCMIN  ,IDCMAX  ,AC2     ,UFRIC   ,
      &               FPM     ,PLWNDS  ,ISSTOP  ,SPCDIR  ,
-     &               ANYWND  ,AICELOC )
+     &               ANYWND  ,AICELOC, WINDOW )
 !
       ELSE IF ( IWIND .EQ. 4 ) THEN
 !
@@ -8015,7 +8030,7 @@
      &                            IDCMIN  ,IDCMAX  ,ISSTOP  ,             40.02
      &                            ETOT    ,IMATDA  ,IMATRA  ,PLWCAP  ,    40.02
      &                            CGO     ,UFRIC   ,CAS     ,             41.11 40.53
-     &                            DEP2    ,DISSC1  ,DISSC0  )             40.67 40.61 40.12
+     &                            DEP2    ,DISSC1  ,DISSC0  ,WINDOW )     40.67 40.61 40.12
       IF (IWCAP.EQ.8) CALL SWCAP8 (SPCDIR  ,SPCSIG  ,KWAVE   ,AC2 ,
      &                             IDCMIN  ,IDCMAX  ,ISSTOP  ,
      &                             ETOT    ,IMATDA  ,IMATRA  ,PLWCAP  ,
@@ -8133,7 +8148,8 @@
      &                 SA2     ,SPCSIG  ,SNLC1   ,DAL1    ,DAL2    ,      30.72
      &                 DAL3    ,SFNL    ,DEP2    ,AC2     ,KMESPC  ,
      &                          REDC0   ,REDC1   ,IMATDA  ,IMATRA  ,      40.85 40.23 34.00
-     &                 FACHFR  ,PLNL4S  ,         IDCMIN  ,IDCMAX  )      34.00
+     &                 FACHFR  ,PLNL4S  ,         IDCMIN  ,IDCMAX  ,
+     &                 WINDOW )                                           34.00
 !
         ELSE IF ( IQUAD .EQ. 3) THEN
 !
@@ -8706,7 +8722,8 @@
       END
 !****************************************************************
 !
-      SUBROUTINE RESCALE (AC2, ISSTOP, IDCMIN, IDCMAX, NRSCAL)
+      SUBROUTINE RESCALE (AC2, ISSTOP, IDCMIN, IDCMAX, NRSCAL,
+     &                    WINDOW)
 !
 !****************************************************************
 
@@ -8840,6 +8857,7 @@
 !         NEGVAL      if True, there are negative values in the spectrum
 !
       LOGICAL  NEGVAL, SAME_RANGE
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       SAVE IENT
       DATA IENT/0/
@@ -8848,31 +8866,11 @@
 !     *** if negative action density occur rescale with a factor ***
 !     *** only the sector computed is rescaled !!                ***
 !
-      SAME_RANGE = ISSTOP.GT.0
+      SAME_RANGE = WINDOW%SAME_ACTIVE .AND. WINDOW%VALID
       IF (SAME_RANGE) THEN
-        FIRST = IDCMIN(1)
-        LAST = IDCMAX(1)
-        SAME_RANGE = FIRST.LE.LAST .AND. FIRST.GE.1-MDC .AND.
-     &               LAST.LE.2*MDC .AND. LAST-FIRST.LT.MDC
-        DO IS = 2, ISSTOP
-          IF (IDCMIN(IS).NE.FIRST .OR. IDCMAX(IS).NE.LAST)
-     &      SAME_RANGE = .FALSE.
-        ENDDO
-      ENDIF
-      IF (SAME_RANGE) THEN
-        IF (FIRST.LT.1) FIRST = FIRST + MDC
-        IF (FIRST.GT.MDC) FIRST = FIRST - MDC
-        IF (LAST.LT.1) LAST = LAST + MDC
-        IF (LAST.GT.MDC) LAST = LAST - MDC
-        NSEG = 1
-        SEG_LO(1) = FIRST
-        SEG_HI(1) = LAST
-        IF (FIRST.GT.LAST) THEN
-          NSEG = 2
-          SEG_HI(1) = MDC
-          SEG_LO(2) = 1
-          SEG_HI(2) = LAST
-        ENDIF
+        NSEG = WINDOW%NSEG
+        SEG_LO = WINDOW%FIRST
+        SEG_HI = WINDOW%LAST
         NNEG = 0
         DO IS = 1, ISSTOP
           NEGVAL = .FALSE.

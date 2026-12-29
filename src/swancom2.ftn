@@ -28,7 +28,7 @@
      &                 IMATDA  ,KWAVE   ,SPCSIG  ,UBOT    ,UX2     ,      30.72
      &                 UY2     ,IDCMIN  ,IDCMAX  ,IT      ,ITER    ,      41.51
      &                 SWPDIR  ,PLBTFR  ,ISSTOP  ,DISSC1  ,VARFR   ,      41.51 40.67
-     &                 FRCOEF  )
+     &                 FRCOEF  ,WINDOW )
 !
 !****************************************************************
 !
@@ -305,6 +305,7 @@
      &         DAST   ,THETAC ,RIPH   ,RIPW                               41.51
 !
       LOGICAL  VARFR, KEEP_BUDGET, SAME_RANGE
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       REAL     AC2(MDC,MSC,MCGRD)        ,                                41.04
      &         DEP2(MCGRD)               ,
@@ -528,9 +529,10 @@
             ENDIF
           ENDDO
         ENDIF
-        SAME_RANGE = .NOT.TESTFL .AND. IS_BOT_MAX.GT.0 .AND.
-     &    .NOT.(IBOT.EQ.2 .AND. ICUR.EQ.1 .AND. PBOT(1).GT.0.)
-        IF (SAME_RANGE) THEN
+        SAME_RANGE = WINDOW%SAME_ACTIVE .AND. WINDOW%VALID
+        IF (.NOT.SAME_RANGE .AND. IS_BOT_MAX.GT.0 .AND.
+     &      IS_BOT_MAX.LT.ISSTOP) THEN
+          SAME_RANGE = .TRUE.
           IF (IDCMIN(1).LE.IDCMAX(1)) THEN
             IF (IDCMIN(1).LT.1-MDC .OR. IDCMAX(1).GT.2*MDC .OR.
      &          IDCMAX(1)-IDCMIN(1).GE.MDC) SAME_RANGE = .FALSE.
@@ -540,8 +542,16 @@
      &          IDCMAX(IS).NE.IDCMAX(1)) SAME_RANGE = .FALSE.
           ENDDO
         ENDIF
+        SAME_RANGE = SAME_RANGE .AND. .NOT.TESTFL .AND.
+     &    .NOT.(IBOT.EQ.2 .AND. ICUR.EQ.1 .AND. PBOT(1).GT.0.)
         IF (SAME_RANGE) THEN
-          CALL SWDIRSEG(IDCMIN(1),IDCMAX(1),NSEG,IDFIRST,IDLAST)
+          IF (WINDOW%SAME_ACTIVE .AND. WINDOW%VALID) THEN
+            NSEG = WINDOW%NSEG
+            IDFIRST = WINDOW%FIRST
+            IDLAST = WINDOW%LAST
+          ELSE
+            CALL SWDIRSEG(IDCMIN(1),IDCMAX(1),NSEG,IDFIRST,IDLAST)
+          ENDIF
           DO IS = 1, IS_BOT_MAX
             KD = KWAVE(IS,1)*DEP2(KCGRD(1))
             IF (.NOT.(KD.LT.10.)) CYCLE
@@ -1846,7 +1856,8 @@
       SUBROUTINE SSURF (ETOT    ,HM      ,QB      ,SMEBRK  ,KTETA   ,     41.47 30.81
      &                  KMESPC  ,SPCSIG  ,AC2     ,IMATRA  ,              30.81
      &                  IMATDA  ,IDCMIN  ,IDCMAX  ,PLWBRK  ,              30.81
-     &                  ISSTOP  ,DISSC0  ,DISSC1  ,DISBK   ,ITER    )     41.91 40.67 40.61 30.81 30.21
+     &                  ISSTOP  ,DISSC0  ,DISSC1  ,DISBK   ,ITER    ,
+     &                  WINDOW )                                          41.91 40.67 40.61 30.81 30.21
 !
 !****************************************************************
 !
@@ -2113,6 +2124,7 @@
      &                 TEMP1 ,   TEMP2
       REAL             SwanIntgratSpc, DEPLOC, URSLOC, BIPH, WH, SMEAN
       LOGICAL          KEEP_BUDGET, SAME_RANGE
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
 !
 !  7. Common blocks used
@@ -2290,19 +2302,12 @@
          TEMP2 = 0D0
       ENDIF
       KEEP_BUDGET = BUDGET_AT(KCGRD(1))
-      SAME_RANGE = .NOT.TESTFL .AND. ISSTOP.GT.0
+      SAME_RANGE = .NOT.TESTFL .AND. WINDOW%SAME_ACTIVE .AND.
+     &             WINDOW%VALID
       IF (SAME_RANGE) THEN
-        IF (IDCMIN(1).LE.IDCMAX(1)) THEN
-          IF (IDCMIN(1).LT.1-MDC .OR. IDCMAX(1).GT.2*MDC .OR.
-     &        IDCMAX(1)-IDCMIN(1).GE.MDC) SAME_RANGE = .FALSE.
-        ENDIF
-        DO IS = 2, ISSTOP
-          IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
-     &        IDCMAX(IS).NE.IDCMAX(1)) SAME_RANGE = .FALSE.
-        ENDDO
-      ENDIF
-      IF (SAME_RANGE) THEN
-        CALL SWDIRSEG(IDCMIN(1),IDCMAX(1),NSEG,IDFIRST,IDLAST)
+        NSEG = WINDOW%NSEG
+        IDFIRST = WINDOW%FIRST
+        IDLAST = WINDOW%LAST
         DO IS = 1, ISSTOP
           SURFA0 = TEMP1*FRFAC(IS)
           SURFA1 = TEMP2*FRFAC(IS)
@@ -2360,7 +2365,7 @@
      &                   IDCMIN  ,IDCMAX  ,ISSTOP  ,                      40.02
      &                   ETOT    ,IMATDA  ,IMATRA  ,PLWCAP  ,             40.02
      &                   CGO     ,UFRIC   ,CAS     ,                      41.11 40.53
-     &                   DEP2    ,DISSC1  ,DISSC0  )                      40.67 40.61 40.12
+     &                   DEP2    ,DISSC1  ,DISSC0  ,WINDOW )              40.67 40.61 40.12
 !
 !****************************************************************
 !
@@ -2569,6 +2574,7 @@
       INTEGER           :: ID, IDDUM, IS, ID1, ID2, IKMAX
       INTEGER           :: NSEG, ISEG, IDFIRST(2), IDLAST(2)
       LOGICAL           :: KEEP_BUDGET, FAST_KOMEN, SAME_RANGE
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       REAL              :: A, C_BJ, HM, HRMS, N1, N2
       REAL              :: QB_WC, SIG0, STP_OV, STP_PM
@@ -2806,19 +2812,12 @@
 !     radiation-stress output in sparse-budget calculations.
       KEEP_BUDGET = BUDGET_AT(KCGRD(1)) .OR. IWCAP.EQ.4 .OR.
      &              IWCAP.EQ.5
-      SAME_RANGE = .NOT.TESTFL .AND. ISSTOP.GT.0
+      SAME_RANGE = .NOT.TESTFL .AND. WINDOW%SAME_ACTIVE .AND.
+     &             WINDOW%VALID
       IF (SAME_RANGE) THEN
-        IF (IDCMIN(1).LE.IDCMAX(1)) THEN
-          IF (IDCMIN(1).LT.1-MDC .OR. IDCMAX(1).GT.2*MDC .OR.
-     &        IDCMAX(1)-IDCMIN(1).GE.MDC) SAME_RANGE = .FALSE.
-        ENDIF
-        DO IS = 2, ISSTOP
-          IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
-     &        IDCMAX(IS).NE.IDCMAX(1)) SAME_RANGE = .FALSE.
-        ENDDO
-      ENDIF
-      IF (SAME_RANGE) THEN
-        CALL SWDIRSEG(IDCMIN(1),IDCMAX(1),NSEG,IDFIRST,IDLAST)
+        NSEG = WINDOW%NSEG
+        IDFIRST = WINDOW%FIRST
+        IDLAST = WINDOW%LAST
         DO IS = 1, ISSTOP
           DO ISEG = 1, NSEG
 !$OMP SIMD

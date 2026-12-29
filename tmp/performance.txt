@@ -50,6 +50,8 @@ eac013130a8687ef5a8b0f9d65fee3675806194c | 2026-11-21 | Take work out of each vi
 beeafae242c1578ca060a1b2093b34d6a578d575 | 2026-11-22 | Speed up the sweep: no dry points, fused point kernels, a tiled OpenMP wavefront
 66b794dff4c7f333036cb3548e396b5293b6d520 | 2026-11-22 | Compute in the sweep only what the run reads
 
+c04cb8de2e9f51f9753784fa4121ac9c9d940d65	Komen stationary sweeps, similar to bigwave2	~1.20×
+
 -- will not migrate
 d1325b307126c8e07be8661cee302186a8b96950 | 2026-11-22 | Vectorise the spectral velocities on unstructured grids
 61d1d8b999f6a845ffe1a3c1f3af751d72e0898b | 2026-11-22 | Build with LTO by default, and offer profile-guided and fixed-target builds
@@ -64,7 +66,6 @@ c6a914f50bc2702e65d97c25043f105a85f40b0c | 2026-11-23 | Stop asking the heap for
 70e397aef52a9bd118744977cdf9954511d63447 | 2026-11-24 | Speed up runs with a current: one packed block in SWSIP, SPROSD and STRSSI vectorised
 22bc76d8a49bb6cdb9016fe10dc81892b4094ae0 | 2026-11-25 | Speed up nonstationary S&L runs with a changing depth, obstacles and currents
 5e6a049309f97a1fba3e9b571a982ceb965dcb78 | 2026-11-27 | Make one iteration cheaper for BSBT and S&L runs
-c04cb8de2e9f51f9753784fa4121ac9c9d940d65 | 2026-11-30 | Speed up stationary sweep kernels on the so-rp route
 
 f83ab3a3e685b77fb58d51b05c48fbf0cc3b5900 | 2026-11-30 | Cache stationary sweep geometry and refraction gradients across iterations
 
@@ -139,7 +140,6 @@ doc/bug-fixes-vs-tu-delft-41.51.md and the individual commit messages.
 
 Some top 5 unstructured:
 Priority	Commit	Relevant workload	Fork’s four-thread result
-1	c04cb8de2e9f51f9753784fa4121ac9c9d940d65	Komen stationary sweeps, similar to bigwave2	~1.20×
 3	8586b3bb7fbc03aecadab5728c280f25f97087af	Output-heavy structured runs	~35% less total time on an ASCII-block case
 4	6cfde02b6e536c8cbf0178eb90b828175e765f79	Wave-induced SETUP	Up to 2.27× on a tested case
 

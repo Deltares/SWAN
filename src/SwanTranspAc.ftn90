@@ -3,7 +3,7 @@ subroutine SwanTranspAc ( amat  , rhs   , leakcf, ac2   , ac1   , &
                           anybin, rdx   , rdy   , spcsig, spcdir, &
                           obredf, idcmin, idcmax, iscmin, iscmax, &
                           iddlow, iddtop, isslow, isstop, anyblk, &
-                          trac0 , trac1, exact_sector )
+                          trac0 , trac1, exact_sector, window )
 !
 !   --|-----------------------------------------------------------|--
 !     | Delft University of Technology                            |
@@ -100,6 +100,7 @@ subroutine SwanTranspAc ( amat  , rhs   , leakcf, ac2   , ac1   , &
     logical, dimension(MDC,MSC), intent(in)     :: anybin ! true if bin is active in considered sweep
     logical, dimension(MDC,MSC), intent(out)    :: anyblk ! true if bin is blocked by a counter current based on a CFL criterion
     logical, intent(in)                         :: exact_sector
+    type(sweep_window_t), intent(in)            :: window
 !
 !   Local variables
 !
@@ -176,7 +177,7 @@ subroutine SwanTranspAc ( amat  , rhs   , leakcf, ac2   , ac1   , &
        call STRSD ( DDIR       , idcmin     , idcmax     , cad    , &
                     amat(1,1,4), amat(1,1,1), amat(1,1,5), rhs    , &
                     ac2        , isstop     , anybin     , leakcf , &
-                    trac0      , trac1      )
+                    trac0      , trac1      , exact_sector, window )
        !
     endif
 !TIMG    call SWTSTO(142)

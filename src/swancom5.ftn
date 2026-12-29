@@ -3964,7 +3964,7 @@
      &                  IDCMAX  ,CAD     ,IMATLA  ,IMATDA  ,IMATUA  ,
      &                  IMATRA  ,AC2     ,ISSTOP  ,
      &                  ANYBIN  ,LEAKC1  ,TRAC0   ,TRAC1   ,
-     &                  EXACT_SECTOR )                                    40.85 40.41 30.21
+     &                  EXACT_SECTOR, WINDOW )                            40.85 40.41 30.21
 
 !****************************************************************
 !
@@ -4108,6 +4108,7 @@
 !
       LOGICAL  BIN1, BIN2, BIN3, EXACT_SECTOR, FAST_SECTOR
       LOGICAL  FULL_SECTOR
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       INTEGER  IENT  ,IS    ,ID    ,IIDM  ,IIDP  ,
      &         ISSTOP,IDDUM
@@ -4143,7 +4144,8 @@
       PN2 =  (1. + PNUMS(6) ) * PNH
 !
       FAST_SECTOR = FULCIR .AND. EXACT_SECTOR .AND. ISSTOP.GT.0
-      IF (FAST_SECTOR) THEN
+      IF (FAST_SECTOR .AND. .NOT.(WINDOW%SAME_ACTIVE .AND.
+     &                             WINDOW%VALID)) THEN
         DO IS = 1, ISSTOP
           IF (IDCMIN(IS).LE.IDCMAX(IS)) THEN
             IF (IDCMIN(IS).LT.1-MDC .OR. IDCMAX(IS).GT.2*MDC
@@ -4172,33 +4174,58 @@
             IF (ID_MAP(0).LT.1) ID_MAP(0) = MDC
             ID_MAP(ND+1) = ID_MAP(ND)+1
             IF (ID_MAP(ND+1).GT.MDC) ID_MAP(ND+1) = 1
-            NSEG = 1
-            IDFIRST(1) = ID_MAP(1)
-            IDLAST(1) = ID_MAP(ND)
-            IF (ID_MAP(1).GT.ID_MAP(ND)) THEN
-              NSEG = 2
-              IDLAST(1) = MDC
-              IDFIRST(2) = 1
-              IDLAST(2) = ID_MAP(ND)
+            IF (WINDOW%SAME_ACTIVE .AND. WINDOW%VALID) THEN
+              NSEG = WINDOW%NSEG
+              IDFIRST = WINDOW%FIRST
+              IDLAST = WINDOW%LAST
+            ELSE
+              NSEG = 1
+              IDFIRST(1) = ID_MAP(1)
+              IDLAST(1) = ID_MAP(ND)
+              IF (ID_MAP(1).GT.ID_MAP(ND)) THEN
+                NSEG = 2
+                IDLAST(1) = MDC
+                IDFIRST(2) = 1
+                IDLAST(2) = ID_MAP(ND)
+              ENDIF
             ENDIF
             PREV_LO = DLO
             PREV_HI = DHI
           ENDIF
+          IF (NSEG.EQ.1 .AND. IDFIRST(1).GT.1 .AND.
+     &        IDLAST(1).LT.MDC) THEN
 !$OMP SIMD PRIVATE(CV1,CV2)
-          DO K = 0, ND
-            CV1 = CAD(ID_MAP(K),IS,1)
-            CV2 = CAD(ID_MAP(K+1),IS,1)
-            IF (MIN(CV1,CV2).GT.1.E-8) THEN
-              FLUX1(K) = PN2*CV1
-              FLUX2(K) = PN1*CV2
-            ELSEIF (MAX(CV1,CV2).LT.-1.E-8) THEN
-              FLUX1(K) = PN1*CV1
-              FLUX2(K) = PN2*CV2
-            ELSE
-              FLUX1(K) = PNH*CV1
-              FLUX2(K) = PNH*CV2
-            ENDIF
-          ENDDO
+            DO K = 0, ND
+              CV1 = CAD(IDFIRST(1)+K-1,IS,1)
+              CV2 = CAD(IDFIRST(1)+K,IS,1)
+              IF (MIN(CV1,CV2).GT.1.E-8) THEN
+                FLUX1(K) = PN2*CV1
+                FLUX2(K) = PN1*CV2
+              ELSEIF (MAX(CV1,CV2).LT.-1.E-8) THEN
+                FLUX1(K) = PN1*CV1
+                FLUX2(K) = PN2*CV2
+              ELSE
+                FLUX1(K) = PNH*CV1
+                FLUX2(K) = PNH*CV2
+              ENDIF
+            ENDDO
+          ELSE
+!$OMP SIMD PRIVATE(CV1,CV2)
+            DO K = 0, ND
+              CV1 = CAD(ID_MAP(K),IS,1)
+              CV2 = CAD(ID_MAP(K+1),IS,1)
+              IF (MIN(CV1,CV2).GT.1.E-8) THEN
+                FLUX1(K) = PN2*CV1
+                FLUX2(K) = PN1*CV2
+              ELSEIF (MAX(CV1,CV2).LT.-1.E-8) THEN
+                FLUX1(K) = PN1*CV1
+                FLUX2(K) = PN2*CV2
+              ELSE
+                FLUX1(K) = PNH*CV1
+                FLUX2(K) = PNH*CV2
+              ENDIF
+            ENDDO
+          ENDIF
           OFFSET = 0
           DO ISEG = 1, NSEG
             SEGLEN = IDLAST(ISEG)-IDFIRST(ISEG)+1

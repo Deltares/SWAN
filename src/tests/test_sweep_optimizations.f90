@@ -2,7 +2,7 @@ program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
                        grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds, &
                        mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi, fulcir, &
-                       isurf, ifrsrf, igen, psurf
+                       isurf, ifrsrf, igen, psurf, sweep_window_t, prepare_sweep_window
     use swcomm2, only: varmud, dyndep
     use swcomm4, only: testfl, kspher, nptst, iptst
     use ocpcomm4, only: ltrace, itest, printf, prtest
@@ -34,6 +34,7 @@ program test_sweep_optimizations
     logical :: anywind(ndir), active(ndir,nfreq)
     integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop, raw, caseid
     integer :: rescaled(npoints), expected_rescaled(npoints)
+    type(sweep_window_t) :: window
 
     mdc = ndir
     msc = nfreq
@@ -46,6 +47,35 @@ program test_sweep_optimizations
     myf = 1
     ltrace = .false.
     ladds = .true.
+    low = 6
+    high = 13
+    call prepare_sweep_window(nfreq, low, high, window)
+    if (.not.window%same_active .or. .not.window%same_all .or. .not.window%valid .or. &
+        window%nseg /= 2 .or. any(window%first /= [6, 1]) .or. any(window%last /= [8, 5])) &
+        error stop 'wrapped full-circle window metadata differs'
+    call prepare_sweep_window(nfreq, low, high, window, .true.)
+    if (.not.window%same_active .or. .not.window%same_all .or. .not.window%valid .or. &
+        window%nseg /= 2 .or. any(window%first /= [6, 1]) .or. any(window%last /= [8, 5])) &
+        error stop 'known uniform window metadata differs'
+    low(4) = 2
+    high(4) = 4
+    call prepare_sweep_window(3, low, high, window)
+    if (.not.window%same_active .or. window%same_all .or. .not.window%valid) &
+        error stop 'active-frequency window metadata differs'
+    call prepare_sweep_window(nfreq, low, high, window)
+    if (window%same_active .or. window%same_all .or. window%valid) &
+        error stop 'varying window metadata differs'
+    low = 5
+    high = 4
+    call prepare_sweep_window(nfreq, low, high, window)
+    if (.not.window%same_all .or. window%valid .or. window%nseg /= 0) &
+        error stop 'empty window metadata differs'
+    call prepare_sweep_window(0, low, high, window)
+    if (window%same_active .or. window%valid) error stop 'inactive window metadata differs'
+    low = -8
+    high = 0
+    call prepare_sweep_window(nfreq, low, high, window)
+    if (window%valid .or. window%nseg /= 0) error stop 'invalid window metadata differs'
     open(newunit=printf, status='scratch')
     prtest = printf
 
@@ -64,7 +94,7 @@ program test_sweep_optimizations
         spcdir(direction,2) = cos(angle)
         spcdir(direction,3) = sin(angle)
     end do
-    do scenario = 1, 11
+    do scenario = 1, 12
         low = 1
         high = ndir
         anywind = .true.
@@ -100,14 +130,18 @@ program test_sweep_optimizations
             low = 6
             high = 10
             anywind = [.true., .true., .false., .false., .false., .true., .false., .true.]
+        else if (scenario == 12) then
+            low = 6
+            high = 13
         end if
         do point = 1, 2
             rhs = 0.125
             wind_gen = 0.25
             wind_test = 0.
             testfl = point == 2
+            call prepare_sweep_window(wind_stop, low, high, window)
             call swind3(sigma, 0.3, wave, rhs, wind_gen, low, high, action, 1.0, &
-                        1.0, wind_test, wind_stop, spcdir, anywind, ice)
+                        1.0, wind_test, wind_stop, spcdir, anywind, ice, window)
             if (point == 1) then
                 expected_rhs = rhs
                 expected_gen = wind_gen
@@ -161,8 +195,9 @@ program test_sweep_optimizations
             diss = 0.1
             bottom_test = 0.
             testfl = point == 2
+            call prepare_sweep_window(nfreq, low, high, window)
             call sbot(0.5, depth, ecos, esin, action, diagonal, wave, sigma, ubot, ux, uy, &
-                      low, high, 1, 1, 1, bottom_test, nfreq, diss, .false., friction)
+                      low, high, 1, 1, 1, bottom_test, nfreq, diss, .false., friction, window)
             if (point == 1) then
                 expected_diagonal = diagonal
                 expected_diss = diss
@@ -185,7 +220,7 @@ program test_sweep_optimizations
     psurf = 0.
     psurf(1) = 1.
     nptst = 1
-    do scenario = 1, 5
+    do scenario = 1, 6
         low = 1
         high = ndir
         if (scenario == 2) then
@@ -200,6 +235,9 @@ program test_sweep_optimizations
         else if (scenario == 5) then
             low = [-3, 1, 6, 2]
             high = [3, 8, 10, 4]
+        else if (scenario == 6) then
+            low = 6
+            high = 13
         end if
         do point = 1, 2
             diagonal = 0.25
@@ -208,8 +246,9 @@ program test_sweep_optimizations
             diss0 = 0.2
             wind_test = 0.
             testfl = point == 2
+            call prepare_sweep_window(nfreq, low, high, window)
             call ssurf(0.1, 3.0, 0.2, 0.8, 1.0, 0.3, sigma, action, rhs, diagonal, &
-                       low, high, wind_test, nfreq, diss0, diss, disbk, 1)
+                       low, high, wind_test, nfreq, diss0, diss, disbk, 1, window)
             if (point == 1) then
                 expected_diagonal = diagonal
                 expected_rhs = rhs
@@ -231,8 +270,9 @@ program test_sweep_optimizations
         diss0 = 0.2
         testfl = .false.
         ladds = .false.
+        call prepare_sweep_window(nfreq, low, high, window)
         call ssurf(0.1, 3.0, 0.2, 0.8, 1.0, 0.3, sigma, action, rhs, diagonal, &
-                   low, high, wind_test, nfreq, diss0, diss, disbk, 1)
+                   low, high, wind_test, nfreq, diss0, diss, disbk, 1, window)
         if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
             any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
             any(diss /= 0.1) .or. any(diss0 /= 0.2)) error stop 'SSURF budget handling differs'
@@ -287,8 +327,9 @@ program test_sweep_optimizations
             diss0 = 0.2
             wind_test = 0.
             testfl = point == 2
+            call prepare_sweep_window(nfreq-1, low, high, window)
             call swcap(spcdir, sigma, wave, action, low, high, nfreq-1, 1.0, &
-                       diagonal, rhs, wind_test, cgo, 0.3, cax, depth, diss, diss0)
+                       diagonal, rhs, wind_test, cgo, 0.3, cax, depth, diss, diss0, window)
             if (point == 1) then
                 expected_diagonal = diagonal
                 expected_rhs = rhs
@@ -331,7 +372,8 @@ program test_sweep_optimizations
             diagonal(8,1) = -1.e-25
             testfl = point == 2
             itest = 120
-            call solmat(low, high, action, rhs, diagonal, upper, lower)
+            call prepare_sweep_window(nfreq, low, high, window)
+            call solmat(low, high, action, rhs, diagonal, upper, lower, window)
             if (point == 1) then
                 expected = action
             else if (any(action /= expected)) then
@@ -512,9 +554,9 @@ program test_sweep_optimizations
     end do
     cax(2,1,1) = 1.e-8
     cax(3,1,1) = -1.e-8
-    do scenario = 1, 8
-        ladds = scenario > 4
-        caseid = mod(scenario-1,4)+1
+    do scenario = 1, 10
+        ladds = scenario > 5
+        caseid = mod(scenario-1,5)+1
         low = 1
         high = ndir
         if (caseid == 2) then
@@ -526,6 +568,9 @@ program test_sweep_optimizations
         else if (caseid == 4) then
             low = 3
             high = 5
+        else if (caseid == 5) then
+            low = 6
+            high = 13
         end if
         active = .false.
         do frequency = 1, nfreq
@@ -544,8 +589,9 @@ program test_sweep_optimizations
             leak = 0.5
             trace0 = 0.6
             trace1 = 0.7
+            call prepare_sweep_window(nfreq, low, high, window)
             call strsd(0.1, low, high, cax, lower, diagonal, upper, rhs, action, nfreq, &
-                       active, leak, trace0, trace1, point == 1)
+                       active, leak, trace0, trace1, point == 1, window)
             if (point == 1) then
                 expected_lower = lower
                 expected_upper = upper
@@ -568,46 +614,53 @@ program test_sweep_optimizations
     end do
     ladds = .true.
 
-    low = [-3, 1, 6, 2]
-    high = [3, 8, 10, 4]
-    active = .false.
-    do frequency = 1, nfreq
-        do raw = low(frequency), high(frequency)
-            direction = raw
-            if (direction < 1) direction = direction+ndir
-            if (direction > ndir) direction = direction-ndir
-            active(direction,frequency) = .true.
-        end do
-    end do
-    icur = 0
-    nstatc = 0
-    fulcir = .true.
-    testfl = .false.
-    pnums(30) = 0.05
-    do point = 1, 2
-        old_action = -10.
-        lower = 0.1
-        upper = 0.2
-        diagonal = 0.3
-        rhs = 0.4
-        mat5 = 0.5
-        mat6 = 0.6
-        call solpre(action, old_action, rhs, lower, diagonal, upper, mat5, mat6, &
-                    low, high, active, 1, 1, 1, ndir, nfreq-1, sigma, point == 1)
-        if (point == 1) then
-            old_fast = old_action
-            expected_lower = lower
-            expected_upper = upper
-            expected_diagonal = diagonal
-            expected_rhs = rhs
-        else
-            if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
-                any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
-                any(lower /= expected_lower) .or. any(upper /= expected_upper)) &
-                error stop 'SOLPRE fast and scalar matrices differ'
-            if (any(active .and. old_fast /= old_action) .or. &
-                any(.not.active .and. old_fast /= -10.)) error stop 'SOLPRE sector copy mismatch'
+    do scenario = 1, 2
+        low = [-3, 1, 6, 2]
+        high = [3, 8, 10, 4]
+        if (scenario == 2) then
+            low = 6
+            high = 13
         end if
+        active = .false.
+        do frequency = 1, nfreq
+            do raw = low(frequency), high(frequency)
+                direction = raw
+                if (direction < 1) direction = direction+ndir
+                if (direction > ndir) direction = direction-ndir
+                active(direction,frequency) = .true.
+            end do
+        end do
+        icur = 0
+        nstatc = 0
+        fulcir = .true.
+        testfl = .false.
+        pnums(30) = 0.05
+        do point = 1, 2
+            old_action = -10.
+            lower = 0.1
+            upper = 0.2
+            diagonal = 0.3
+            rhs = 0.4
+            mat5 = 0.5
+            mat6 = 0.6
+            call prepare_sweep_window(nfreq-1, low, high, window)
+            call solpre(action, old_action, rhs, lower, diagonal, upper, mat5, mat6, &
+                        low, high, active, 1, 1, 1, ndir, nfreq-1, sigma, point == 1, window)
+            if (point == 1) then
+                old_fast = old_action
+                expected_lower = lower
+                expected_upper = upper
+                expected_diagonal = diagonal
+                expected_rhs = rhs
+            else
+                if (any(abs(diagonal-expected_diagonal) > 2.e-6*max(abs(diagonal),1.e-30)) .or. &
+                    any(abs(rhs-expected_rhs) > 2.e-6*max(abs(rhs),1.e-30)) .or. &
+                    any(lower /= expected_lower) .or. any(upper /= expected_upper)) &
+                    error stop 'SOLPRE fast and scalar matrices differ'
+                if (any(active .and. old_fast /= old_action) .or. &
+                    any(.not.active .and. old_fast /= -10.)) error stop 'SOLPRE sector copy mismatch'
+            end if
+        end do
     end do
 
     testfl = .false.
@@ -624,11 +677,12 @@ program test_sweep_optimizations
         rescaled = 0
         expected_rescaled = 0
         call reference_rescale(expected, low, high, expected_rescaled)
-        call rescale(action, nfreq, low, high, rescaled)
+        call prepare_sweep_window(nfreq, low, high, window)
+        call rescale(action, nfreq, low, high, rescaled, window)
         if (any(action /= expected) .or. any(rescaled /= expected_rescaled)) &
             error stop 'RESCALE changed the spectrum or negative-bin count'
     end do
-    do scenario = 1, 4
+    do scenario = 1, 5
         low = 1
         high = ndir
         if (scenario == 2) then
@@ -637,6 +691,9 @@ program test_sweep_optimizations
         else if (scenario == 3) then
             low = 6
             high = 10
+        else if (scenario == 5) then
+            low = 6
+            high = 13
         end if
         action = 1.
         action(7,1,kcgrd(1)) = -0.25
@@ -648,7 +705,8 @@ program test_sweep_optimizations
         rescaled = 5
         expected_rescaled = 5
         call reference_rescale(expected, low, high, expected_rescaled)
-        call rescale(action, nfreq, low, high, rescaled)
+        call prepare_sweep_window(nfreq, low, high, window)
+        call rescale(action, nfreq, low, high, rescaled, window)
         if (any(abs(action-expected) > 2.e-6*max(abs(expected),1.e-30)) .or. &
             any(rescaled /= expected_rescaled)) error stop 'RESCALE shared window mismatch'
     end do

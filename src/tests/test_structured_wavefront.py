@@ -165,7 +165,8 @@ def main():
                         raise AssertionError("{} bottom output differs from baseline".format(name))
         for name, options in (
                 ("collins", dict(friction="FRICTION COLLINS 0.015")),
-                ("st6", dict(friction="", generation="GEN3 ST6"))):
+                ("st6", dict(friction="", generation="GEN3 ST6")),
+                ("gen4", dict(generation="GEN4"))):
             expected = run_model(executable, root / (name + "-fallback"),
                                  False, False, True, **options)
             actual = run_model(executable, root / (name + "-sweep"),

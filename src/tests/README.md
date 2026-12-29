@@ -59,7 +59,8 @@ structured sweeps with the test-point row-pipeline fallback, for grids with
 dry points and reflective obstacles. It also checks uniform-wind caching with
 different drag formulations and consecutive computations with different winds.
 It checks bottom-motion outputs for both BLOCK and TABLE, Collins friction,
-and ST6 swell dissipation against the test-point fallback.
+ST6 swell dissipation, and GEN4 quasi-coherent sources against the
+test-point fallback.
 Wave-height, period, and bottom-motion outputs are compared exactly;
 convergence fields allow an absolute difference of 1.1e-5. Repeated
 four-thread sweep outputs must still be identical.
@@ -85,7 +86,9 @@ It covers both clear-water and variable-mud dispersion, cached bottom-motion
 factors, wrapped rescaling windows, and Cartesian SORDUP against its diagnostic
 path. It also compares optimized wind, bottom friction, surf breaking,
 whitecapping, refraction, solver preparation, and rescaling with reference
-paths, including wrapped windows and budget output.
+paths, including wrapped windows and budget output. Shared sweep-window
+metadata is checked for wrapped, partial-frequency, empty, and varying
+windows, including the no-current shortcut.
 
 ## Fortran coding profile and compatibility
 

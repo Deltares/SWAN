@@ -1759,6 +1759,14 @@
 !
 !     ---
 !
+!     Direction segments preserve sweep order, including a rotated circle.
+!     SAME_ACTIVE covers 1:ISSTOP; SAME_ALL covers 1:MSC.
+!     VALID requires a non-empty range with at most one wrap.
+      TYPE SWEEP_WINDOW_T
+        LOGICAL SAME_ACTIVE, SAME_ALL, VALID
+        INTEGER NSEG, FIRST(2), LAST(2)
+      END TYPE SWEEP_WINDOW_T
+!
 !  6. Parameter variables
 !
 !     MBOT   [  10] dimension of array PBOT
@@ -2772,6 +2780,55 @@
 !
 ! 13. Source text
 !
+      CONTAINS
+
+      SUBROUTINE PREPARE_SWEEP_WINDOW (ISSTOP, IDCMIN, IDCMAX, WINDOW,
+     &                                 KNOWN_SAME)
+      INTEGER, INTENT(IN) :: ISSTOP, IDCMIN(MSC), IDCMAX(MSC)
+      TYPE(SWEEP_WINDOW_T), INTENT(OUT) :: WINDOW
+      LOGICAL, INTENT(IN), OPTIONAL :: KNOWN_SAME
+      INTEGER :: IS, FIRST, LAST
+      LOGICAL :: SCAN
+
+      WINDOW%SAME_ACTIVE = ISSTOP.GT.0 .AND. ISSTOP.LE.MSC
+      WINDOW%SAME_ALL = MSC.GT.0
+      WINDOW%VALID = .FALSE.
+      WINDOW%NSEG = 0
+      WINDOW%FIRST = 1
+      WINDOW%LAST = 0
+      IF (MSC.LE.0) RETURN
+      SCAN = .TRUE.
+      IF (PRESENT(KNOWN_SAME)) SCAN = .NOT.KNOWN_SAME
+      IF (SCAN) THEN
+        DO IS = 2, MSC
+          IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
+     &        IDCMAX(IS).NE.IDCMAX(1)) THEN
+            WINDOW%SAME_ALL = .FALSE.
+            IF (IS.LE.ISSTOP) WINDOW%SAME_ACTIVE = .FALSE.
+          ENDIF
+        ENDDO
+      ENDIF
+      IF (.NOT.WINDOW%SAME_ACTIVE) RETURN
+      FIRST = IDCMIN(1)
+      LAST = IDCMAX(1)
+      WINDOW%VALID = FIRST.LE.LAST .AND. FIRST.GE.1-MDC .AND.
+     &               LAST.LE.2*MDC .AND. LAST-FIRST.LT.MDC
+      IF (.NOT.WINDOW%VALID) RETURN
+      IF (FIRST.LT.1) FIRST = FIRST+MDC
+      IF (FIRST.GT.MDC) FIRST = FIRST-MDC
+      IF (LAST.LT.1) LAST = LAST+MDC
+      IF (LAST.GT.MDC) LAST = LAST-MDC
+      WINDOW%NSEG = 1
+      WINDOW%FIRST(1) = FIRST
+      WINDOW%LAST(1) = LAST
+      IF (FIRST.GT.LAST) THEN
+        WINDOW%NSEG = 2
+        WINDOW%LAST(1) = MDC
+        WINDOW%FIRST(2) = 1
+        WINDOW%LAST(2) = LAST
+      ENDIF
+      END SUBROUTINE PREPARE_SWEEP_WINDOW
+
       END MODULE SWCOMM3
 
       MODULE SWCOMM4

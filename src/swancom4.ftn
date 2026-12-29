@@ -1209,7 +1209,8 @@
      &                   SA2     ,SPCSIG  ,SNLC1   ,DAL1    ,DAL2    ,    30.72
      &                   DAL3    ,SFNL    ,DEP2    ,AC2     ,KMESPC  ,
      &                            REDC0   ,REDC1   ,IMATDA  ,IMATRA  ,    40.85 40.23 34.00
-     &                   FACHFR  ,PLNL4S  ,         IDCMIN  ,IDCMAX  )    34.00
+     &                   FACHFR  ,PLNL4S  ,         IDCMIN  ,IDCMAX  ,
+     &                   WINDOW )                                         34.00
 !
 !*******************************************************************
 !
@@ -1389,6 +1390,7 @@
       REAL      WISM, WISM1, WIDM, WIDM1
 !
       LOGICAL   PERCIR, SAME_WINDOW
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       SAVE IENT
       DATA IENT/0/
@@ -1697,19 +1699,12 @@
 !
 !     *** Store results according to Patankar rules. ***
 !
-      SAME_WINDOW = .NOT.TESTFL .AND. ISSTOP.GT.0
+      SAME_WINDOW = .NOT.TESTFL .AND. WINDOW%SAME_ACTIVE .AND.
+     &              WINDOW%VALID
       IF (SAME_WINDOW) THEN
-        IF (IDCMIN(1).LE.IDCMAX(1)) THEN
-          IF (IDCMIN(1).LT.1-MDC .OR. IDCMAX(1).GT.2*MDC .OR.
-     &        IDCMAX(1)-IDCMIN(1).GE.MDC) SAME_WINDOW = .FALSE.
-        ENDIF
-        DO IS = 2, ISSTOP
-          IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
-     &        IDCMAX(IS).NE.IDCMAX(1)) SAME_WINDOW = .FALSE.
-        ENDDO
-      ENDIF
-      IF (SAME_WINDOW) THEN
-        CALL SWDIRSEG(IDCMIN(1),IDCMAX(1),NSEG,IDFIRST,IDLAST)
+        NSEG = WINDOW%NSEG
+        IDFIRST = WINDOW%FIRST
+        IDLAST = WINDOW%LAST
         DO I = 1, ISSTOP
           SIGPI = SPCSIG(I)*JACOBI
           DO ISEG = 1, NSEG

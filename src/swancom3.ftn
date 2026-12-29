@@ -1867,7 +1867,7 @@
      &                   KWAVE   ,IMATRA  ,GENC0   ,
      &                   IDCMIN  ,IDCMAX  ,AC2     ,UFRIC   ,
      &                   FPM     ,PLWNDS  ,ISSTOP  ,SPCDIR  ,
-     &                   ANYWND  ,AICELOC )                               41.75
+     &                   ANYWND  ,AICELOC, WINDOW )                       41.75
 !
 !****************************************************************
 !
@@ -2040,7 +2040,7 @@
 !***********************************************************************
 !
       INTEGER  IENT, IDDUM ,ID    ,IS    ,ISSTOP
-      INTEGER  FIRST, LAST, NSEG, ISEG, SEG_LO(2), SEG_HI(2)
+      INTEGER  NSEG, ISEG, SEG_LO(2), SEG_HI(2)
 !
       REAL     FPM   ,UFRIC ,THETA ,THETAW,SIGMA ,SWINEB,TEMP1,
      &         CTW   ,STW   ,COSDIF,                                      40.41
@@ -2058,6 +2058,7 @@
      &        IDCMAX(MSC)
 !
       LOGICAL  ANYWND(MDC), KEEP_GEN, FAST_WIND, HAS_WIND
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
 !/T      LOGICAL  IMP_EXP
 !
@@ -2066,17 +2067,9 @@
       IF (LTRACE) CALL STRACE (IENT,'SWIND3')
 !
       KEEP_GEN = BUDGET_AT(KCGRD(1)) .OR. IDRAG.EQ.6
-      FAST_WIND = .NOT.TESTFL .AND. ISSTOP.GT.0
+      FAST_WIND = .NOT.TESTFL .AND. WINDOW%SAME_ACTIVE .AND.
+     &            WINDOW%VALID
 !ESMF      FAST_WIND = .FALSE.
-      IF (FAST_WIND) THEN
-         FAST_WIND = IDCMIN(1).GE.1-MDC .AND.
-     &               IDCMAX(1).LE.2*MDC .AND.
-     &               IDCMAX(1)-IDCMIN(1).LT.MDC
-         DO IS = 2, ISSTOP
-            IF (IDCMIN(IS).NE.IDCMIN(1) .OR.
-     &          IDCMAX(IS).NE.IDCMAX(1)) FAST_WIND = .FALSE.
-         ENDDO
-      ENDIF
       IF (FAST_WIND) THEN
          HAS_WIND = .FALSE.
          DO IDDUM = IDCMIN(1), IDCMAX(1)
@@ -2099,21 +2092,9 @@
       ENDIF                                                               41.75
       TEMP2 = 28.0 * UFRIC
       IF (FAST_WIND) THEN
-        FIRST = IDCMIN(1)
-        LAST = IDCMAX(1)
-        IF (FIRST.LT.1) FIRST = FIRST + MDC
-        IF (FIRST.GT.MDC) FIRST = FIRST - MDC
-        IF (LAST.LT.1) LAST = LAST + MDC
-        IF (LAST.GT.MDC) LAST = LAST - MDC
-        NSEG = 1
-        SEG_LO(1) = FIRST
-        SEG_HI(1) = LAST
-        IF (FIRST.GT.LAST) THEN
-          NSEG = 2
-          SEG_HI(1) = MDC
-          SEG_LO(2) = 1
-          SEG_HI(2) = LAST
-        ENDIF
+        NSEG = WINDOW%NSEG
+        SEG_LO = WINDOW%FIRST
+        SEG_HI = WINDOW%LAST
         DO ISEG = 1, NSEG
 !$OMP SIMD
           DO ID = SEG_LO(ISEG), SEG_HI(ISEG)

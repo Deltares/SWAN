@@ -1,6 +1,6 @@
 program test_dia_workspace
     use swcomm3, only: mdc, msc, mcgrd, mdc4mi, mdc4ma, msc4mi, msc4ma, &
-                       mreds, kcgrd, pi, pquad
+                       mreds, kcgrd, pi, pquad, sweep_window_t, prepare_sweep_window
     use swcomm4, only: nptst, testfl, iptst
     use ocpcomm4, only: ltrace, itest
     use m_snl4, only: af11
@@ -21,6 +21,7 @@ program test_dia_workspace
     real :: tail_reference
     integer :: wwint(20), idmin(nfreq), idmax(nfreq)
     integer :: method, sector, run, i, j, iddlow, iddtop, failures, idlo, idhi, extension
+    type(sweep_window_t) :: window
 
     mdc = ndir
     msc = nfreq
@@ -99,9 +100,10 @@ program test_dia_workspace
                         nfreq, 0.7, 0.8, 1.2, sfnl, dsnl, depth, ac2, matrix_d, &
                         matrix_a, plot_s, plot_d, iddlow, iddtop, red0, red1)
                 case (2)
+                    call prepare_sweep_window(nfreq, idmin, idmax, window)
                     call swsnl2(iddlow, iddtop, wwint, weights, ue, sa1, nfreq, sa2, &
                         sigma, 0.1, 0.7, 0.8, 1.2, sfnl, depth, ac2, 0.2, red0, &
-                        red1, matrix_d, matrix_a, 0.8, plot_s, idmin, idmax)
+                        red1, matrix_d, matrix_a, 0.8, plot_s, idmin, idmax, window)
                     extension = 0
                     idlo = 1
                     idhi = ndir

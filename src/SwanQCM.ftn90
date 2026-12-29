@@ -1168,7 +1168,7 @@ subroutine QCSOURCE ( imatra, imatda, iter  , ac2   , dep2  , ux2   , uy2   , &
                       plwbrk, dissc0, dissc1, genc0 , genc1 , redc0 , redc1 , &
                       spcsig, spcdir, idcmin, idcmax, isstop, ecos  , esin  , &
                       etot  , hm    , qb    , smebrk, kteta , kmespc, cft   , &
-                      rft   , sft   , wft   , wsave , cfd   , wfd   , wsavd   &
+                      rft   , sft   , wft   , wsave , cfd   , wfd   , wsavd, window &
                                                                             )
 !
 !   --|-----------------------------------------------------------|--
@@ -1298,6 +1298,7 @@ subroutine QCSOURCE ( imatra, imatda, iter  , ac2   , dep2  , ux2   , uy2   , &
     real, dimension(mkyc,mkxc,5) :: W        ! the Wigner distribution in wave number space
     !
     logical                      :: stpnow   ! indicate whether program must be terminated or not
+    type(sweep_window_t), intent(in) :: window
 !
 !   Structure
 !
@@ -1341,7 +1342,7 @@ subroutine QCSOURCE ( imatra, imatda, iter  , ac2   , dep2  , ux2   , uy2   , &
        !
        call SSURF ( etot  , hm    , qb    , smebrk, kteta , kmespc, spcsig, ac2   ,  &
                     imatra, imatda, idcmin, idcmax, plwbrk,                          &
-                    isstop, dissc0, dissc1, disbk , iter  )
+                    isstop, dissc0, dissc1, disbk , iter, window )
        !
        ! calculate the QC surf breaking for all sweeps together from the
        ! second iteration onwards
