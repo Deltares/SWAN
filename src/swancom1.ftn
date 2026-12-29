@@ -4093,7 +4093,7 @@
      &                  COMPDA(1,JTSXG)    ,COMPDA(1,JTSXT)    ,          40.85
      &                  COMPDA(1,JTSXS)    ,COMPDA(1,JTRAN)    ,          40.85
      &                  SWMATR(1,1,JLEK1)  ,COMPDA(1,JRADS)    ,          40.85
-     &                  SPCSIG                                            30.72
+     &                  SPCSIG, ISSTOP, EXACT_SECTOR, WINDOW              30.72
      &                                                         )
 !TIMG        CALL SWTSTO(124)                                                  40.23
 !
@@ -5712,6 +5712,7 @@
 !
 !     set leak coefficient at 0
 !
+      WANT_TRAN = .FALSE.
       IF (BUDGET_AT(KCGRD(1))) THEN
         LEAKC1 = 0.
 !
@@ -5737,7 +5738,9 @@
       ELSE IF (PROPSL.EQ.2) THEN ! use SORDUP scheme                      33.10
          CALL SORDUP(ISSTOP   ,IDCMIN   ,IDCMAX   ,CAX      ,             33.10
      &               CAY      ,AC2      ,IMATRA   ,IMATDA   ,             33.10
-     &               RDX      ,RDY      ,TRAC0    ,TRAC1    )             40.85 33.10
+     &               RDX      ,RDY      ,TRAC0    ,TRAC1    ,
+     &               CGO      ,SPCDIR   ,WINDOW   ,EXACT_SECTOR,
+     &               WANT_TRAN )                                          40.85 33.10
       ELSE                     ! use BSBT scheme
          CALL STRSXY(ISSTOP   ,IDCMIN   ,IDCMAX   ,CAX      ,             40.00
      &               CAY      ,AC2      ,AC1      ,IMATRA   ,IMATDA   ,

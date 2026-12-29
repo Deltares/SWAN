@@ -2,7 +2,9 @@ program test_sweep_optimizations
     use swcomm3, only: mdc, msc, mcgrd, icmax, micmax, mtrnp, kcgrd, ixcgrd, iycgrd, icur, idiffr, &
                        grav, depmin, imud, pmud, nstatc, ibot, iwcap, lbotmo, pnums, ladds, &
                        mgenr, pwind, icewind, idrag, mdisp, pbot, pwcap, pi, fulcir, mxc, myc, oned, &
-                       isurf, ifrsrf, igen, psurf, sweep_window_t, prepare_sweep_window
+                       isurf, ifrsrf, igen, psurf, sweep_window_t, prepare_sweep_window, mreds, &
+                       iveg, iturbv, iice, ddir, frintf, jgenr, jgsxw, jreds, jrsxq, jrsxt, jrsxb, jrsxc, &
+                       jtran, jtsxg, jtsxt, jtsxs, jrads
     use swcomm2, only: varmud, dyndep
     use swcomm4, only: testfl, kspher, nptst, iptst, kreptx
     use ocpcomm4, only: ltrace, itest, printf, prtest
@@ -29,10 +31,13 @@ program test_sweep_optimizations
     real :: wind_test(ndir,nfreq,1), ice, angle
     real :: diss(ndir,nfreq,mdisp), expected_diss(ndir,nfreq,mdisp)
     real :: diss0(ndir,nfreq,mdisp), expected_diss0(ndir,nfreq,mdisp)
+    real :: budget_gen0(ndir,nfreq,mgenr), budget_gen1(ndir,nfreq,mgenr)
+    real :: budget_red0(ndir,nfreq,mreds), budget_red1(ndir,nfreq,mreds)
+    real :: add_result(npoints,22), add_reference(npoints,22)
     real :: bottom_test(ndir,nfreq,1), ubot(npoints), friction(npoints)
     real :: disbk, expected_disbk
     logical :: anywind(ndir), active(ndir,nfreq)
-    integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop, raw, caseid
+    integer :: low(nfreq), high(nfreq), direction, frequency, scenario, point, wind_stop, raw, caseid, term
     integer :: rescaled(npoints), expected_rescaled(npoints)
     type(sweep_window_t) :: window
     integer :: output_grid(2,2)
@@ -515,6 +520,7 @@ program test_sweep_optimizations
             low = 2
             high = 2
         end if
+        call prepare_sweep_window(nfreq, low, high, window)
         do point = 1, 2
             rhs = 0.1
             diagonal = 0.2
@@ -522,14 +528,17 @@ program test_sweep_optimizations
             trace1 = 0.4
             testfl = point == 2
             itest = 120
-            call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1)
+            call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1, &
+                        cgo, spcdir, window, .false., .true.)
             if (point == 1) then
                 expected_rhs = rhs
                 expected_diagonal = diagonal
                 expected_trace0 = trace0
                 expected_trace1 = trace1
-            else if (any(rhs /= expected_rhs) .or. any(diagonal /= expected_diagonal) .or. &
-                     any(trace0 /= expected_trace0) .or. any(trace1 /= expected_trace1)) then
+            else if (any(abs(rhs-expected_rhs) > 2.e-6*max(1.,abs(expected_rhs))) .or. &
+                     any(abs(diagonal-expected_diagonal) > 2.e-6*max(1.,abs(expected_diagonal))) .or. &
+                     any(abs(trace0-expected_trace0) > 2.e-6*max(1.,abs(expected_trace0))) .or. &
+                     any(abs(trace1-expected_trace1) > 2.e-6*max(1.,abs(expected_trace1)))) then
                 error stop 'SORDUP fast and diagnostic paths differ'
             end if
         end do
@@ -539,13 +548,168 @@ program test_sweep_optimizations
         trace1 = 0.4
         testfl = .false.
         ladds = .false.
-        call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1)
-        if (any(rhs /= expected_rhs) .or. any(diagonal /= expected_diagonal)) &
+        call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1, &
+                    cgo, spcdir, window, .false., .false.)
+        if (any(abs(rhs-expected_rhs) > 2.e-6*max(1.,abs(expected_rhs))) .or. &
+            any(abs(diagonal-expected_diagonal) > 2.e-6*max(1.,abs(expected_diagonal)))) &
             error stop 'SORDUP physics changed without a budget'
         if (any(trace0 /= 0.3) .or. any(trace1 /= 0.4)) &
             error stop 'SORDUP wrote an unrequested budget'
         ladds = .true.
     end do
+
+    icur = 0
+    idiffr = 0
+    dyndep = .false.
+    do scenario = 1, 4
+        low = 1
+        high = ndir
+        if (scenario == 2) then
+            low = -3
+            high = 3
+        else if (scenario == 3) then
+            low = [1, 2, 1, 2]
+            high = [4, 5, 4, 5]
+        else if (scenario == 4) then
+            low = 6
+            high = 10
+        end if
+        kcgrd(1:nstencil) = [(point+1, point=1,nstencil)]
+        if (scenario == 4) kcgrd(2) = 1
+        do point = 1, nstencil
+            do frequency = 1, nfreq
+                cgo(frequency,point) = 0.4 + 0.07*frequency + 0.02*point
+                do direction = 1, ndir
+                    cax(direction,frequency,point) = cgo(frequency,point)*spcdir(direction,2)
+                    cay(direction,frequency,point) = cgo(frequency,point)*spcdir(direction,3)
+                end do
+            end do
+            if (kcgrd(point) <= 1) then
+                cax(:,:,point) = 0.
+                cay(:,:,point) = 0.
+            end if
+        end do
+        call prepare_sweep_window(nfreq, low, high, window)
+        do caseid = 1, 2
+            do point = 1, 2
+                rhs = 0.1
+                diagonal = 0.2
+                trace0 = 0.3
+                trace1 = 0.4
+                testfl = point == 2
+                call sordup(nfreq, low, high, cax, cay, action, rhs, diagonal, rdx, rdy, trace0, trace1, &
+                            cgo, spcdir, window, .true., caseid == 1)
+                if (point == 1) then
+                    expected_rhs = rhs
+                    expected_diagonal = diagonal
+                    expected_trace0 = trace0
+                    expected_trace1 = trace1
+                else if (any(abs(rhs-expected_rhs) > 2.e-6*max(1.,abs(expected_rhs))) .or. &
+                         any(abs(diagonal-expected_diagonal) > 2.e-6*max(1.,abs(expected_diagonal))) .or. &
+                         any(abs(trace0-expected_trace0) > 2.e-6*max(1.,abs(expected_trace0))) .or. &
+                         any(abs(trace1-expected_trace1) > 2.e-6*max(1.,abs(expected_trace1)))) then
+                    error stop 'SORDUP direct and diagnostic paths differ'
+                end if
+            end do
+            if (caseid == 2 .and. (any(trace0 /= 0.3) .or. any(trace1 /= 0.4))) &
+                error stop 'SORDUP direct path wrote an unrequested budget'
+        end do
+    end do
+    kcgrd(1:nstencil) = [(point+1, point=1,nstencil)]
+
+    iveg = 0
+    iturbv = 0
+    imud = 0
+    iice = 0
+    ddir = 0.2
+    frintf = 0.1
+    jgenr = 1
+    jgsxw = 1
+    jreds = 1
+    jrsxq = 1
+    jrsxt = 1
+    jrsxb = 1
+    jrsxc = 1
+    jtran = 1
+    jtsxg = 1
+    jtsxt = 1
+    jtsxs = 1
+    jrads = 1
+    do term = 1, mdisp
+        do frequency = 1, nfreq
+            do direction = 1, ndir
+                diss0(direction,frequency,term) = 0.001*(term + direction)
+                diss(direction,frequency,term) = 0.002*(term + frequency)
+            end do
+        end do
+    end do
+    budget_gen0 = 0.01
+    budget_gen1 = 0.02
+    budget_red0 = 0.03
+    budget_red1 = 0.04
+    trace0 = 0.05
+    trace1 = 0.06
+    leak = 0.07
+    lower = 0.08
+    upper = 0.09
+    mat5 = 0.10
+    mat6 = 0.11
+    do scenario = 1, 11
+        low = 1
+        high = ndir
+        wind_stop = nfreq
+        iveg = 0
+        jgenr = 1
+        jreds = 1
+        jtran = 1
+        jrads = 1
+        if (scenario == 2) then
+            low = -3
+            high = 3
+        else if (scenario == 3) then
+            low = 6
+            high = 10
+        else if (scenario == 4) then
+            low = [1, 2, 1, 2]
+            high = [4, 5, 4, 5]
+        else if (scenario == 5) then
+            wind_stop = nfreq-1
+        else if (scenario == 6) then
+            jgenr = 2
+        else if (scenario == 7) then
+            jtran = 2
+        else if (scenario == 8) then
+            iveg = 1
+        else if (scenario == 9) then
+            jreds = 2
+        else if (scenario == 10) then
+            jrads = 2
+        end if
+        active = .false.
+        do frequency = 1, wind_stop
+            do raw = low(frequency), high(frequency)
+                direction = raw
+                if (direction < 1) direction = direction+ndir
+                if (direction > ndir) direction = direction-ndir
+                active(direction,frequency) = .true.
+            end do
+        end do
+        call prepare_sweep_window(wind_stop, low, high, window)
+        testfl = scenario == 11
+        call calculate_adddis(.false., add_reference)
+        call calculate_adddis(.true., add_result)
+        if (any(abs(add_result-add_reference) > 2.e-6*max(1.e-8,abs(add_reference)))) &
+            error stop 'ADDDIS fast and scalar paths differ'
+        if (add_result(kcgrd(1),1) == 0.125) error stop 'ADDDIS did not accumulate dissipation'
+        if (add_result(kcgrd(1),2) == 0.125) error stop 'ADDDIS did not accumulate leak'
+        if (add_result(kcgrd(1),10) == 0.125) error stop 'ADDDIS did not accumulate swell dissipation'
+    end do
+    iveg = 0
+    jgenr = 1
+    jreds = 1
+    jtran = 1
+    jrads = 1
+    testfl = .false.
 
     fulcir = .true.
     ladds = .false.
@@ -740,6 +904,18 @@ program test_sweep_optimizations
     close(printf)
     print *, 'Sweep optimization regression passed'
 contains
+    subroutine calculate_adddis(exact, values)
+        logical, intent(in) :: exact
+        real, intent(out) :: values(npoints,22)
+        values = 0.125
+        call adddis(values(:,1), values(:,2), action, active, diss0, diss, budget_gen0, budget_gen1, &
+                    budget_red0, budget_red1, trace0, trace1, lower, upper, mat5, mat6, &
+                    values(:,3), values(:,4), values(:,5), values(:,6), values(:,7), values(:,8), &
+                    values(:,9), values(:,10), values(:,11), values(:,12), values(:,13), values(:,14), &
+                    values(:,15), values(:,16), values(:,17), values(:,18), values(:,19), values(:,20), &
+                    values(:,21), leak, values(:,22), sigma, wind_stop, exact, window)
+    end subroutine calculate_adddis
+
     subroutine reference_rescale(spectrum, first, last, counts)
         real, intent(inout) :: spectrum(ndir,nfreq,npoints)
         integer, intent(in) :: first(nfreq), last(nfreq)

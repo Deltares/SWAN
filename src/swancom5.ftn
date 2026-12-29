@@ -2340,14 +2340,16 @@
 !
       SUBROUTINE SORDUP (         ISSTOP  ,IDCMIN  ,IDCMAX  ,CAX     ,
      &                   CAY     ,AC2     ,IMATRA  ,IMATDA  ,
-     &                            RDX     ,RDY     ,TRAC0   ,TRAC1   )    40.85 33.10
+     &                            RDX     ,RDY     ,TRAC0   ,TRAC1   ,
+     &                   CGO     ,SPCDIR  ,WINDOW  ,EXACT_SECTOR,
+     &                   KEEP_TRAN )                                      40.85 33.10
 !
 !****************************************************************
 !
       USE SWCOMM3                                                         40.41
       USE SWCOMM4                                                         40.41
+      USE SWCOMM2, ONLY: DYNDEP
       USE OCPCOMM4                                                        40.41
-      USE M_BUDGET_POINTS, ONLY: BUDGET_AT
 !
       IMPLICIT NONE                                                       33.10
 !
@@ -2513,15 +2515,17 @@
      &         XMU(7)             ,YMU(7)                                 40.59 40.08 33.10
       REAL  :: TRAC0(MDC,MSC,MTRNP)                                       40.85
       REAL  :: TRAC1(MDC,MSC,MTRNP)                                       40.85
+      REAL  :: CGO(MSC,MICMAX), SPCDIR(MDC,6)
+      REAL  :: EX1(72), EY2(72), E12(72), C1, C2, C3, C6, C7
 
       INTEGER  IDCMIN(MSC), IDCMAX(MSC), IENT, IXY                        33.10
-      INTEGER  FIRST, LAST
-      LOGICAL  XNUM, KEEP_TRAN                                            33.10
+      INTEGER  FIRST, LAST, ISEG
+      LOGICAL  XNUM, KEEP_TRAN, EXACT_SECTOR                               33.10
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
 !
       SAVE IENT
       DATA IENT/0/
       IF (LTRACE) CALL STRACE (IENT,'SORDUP')
-      KEEP_TRAN = BUDGET_AT(KCGRD(1))
 !
       IF(NSTATC.EQ.1)THEN                                                 33.10
          CALL MSGERR (3, 'SORDUP scheme is for stationary mode only.')    33.10
@@ -2530,6 +2534,46 @@
       IND3 = KCGRD(3)
       IND6 = KCGRD(6)
       IND7 = KCGRD(7)
+      IF (KSPHER.EQ.0 .AND. ICUR.EQ.0 .AND. IDIFFR.EQ.0 .AND.
+     &    .NOT.DYNDEP .AND. .NOT.TESTFL .AND. MDC.LE.72 .AND.
+     &    EXACT_SECTOR .AND. WINDOW%VALID) THEN
+        DO ISEG = 1, WINDOW%NSEG
+          DO ID = WINDOW%FIRST(ISEG), WINDOW%LAST(ISEG)
+            EX1(ID) = RDX(1)*SPCDIR(ID,2) + RDY(1)*SPCDIR(ID,3)
+            EY2(ID) = RDX(2)*SPCDIR(ID,2) + RDY(2)*SPCDIR(ID,3)
+            E12(ID) = 1.5*(EX1(ID) + EY2(ID))
+          ENDDO
+        ENDDO
+        DO IS = 1, ISSTOP
+          C1 = CGO(IS,1)
+          C2 = 2.0*CGO(IS,2)
+          C3 = 2.0*CGO(IS,3)
+          C6 = 0.5*CGO(IS,6)
+          C7 = 0.5*CGO(IS,7)
+          IF (KCGRD(1).LE.1) C1 = 0.
+          IF (IND2.LE.1) C2 = 0.
+          IF (IND3.LE.1) C3 = 0.
+          IF (IND6.LE.1) C6 = 0.
+          IF (IND7.LE.1) C7 = 0.
+          DO ISEG = 1, WINDOW%NSEG
+!$OMP SIMD PRIVATE(FXY1,FXY2)
+            DO ID = WINDOW%FIRST(ISEG), WINDOW%LAST(ISEG)
+              FXY1 = C1*E12(ID)
+              FXY2 = (AC2(ID,IS,IND2)*C2-AC2(ID,IS,IND6)*C6)
+     &                *EX1(ID) +
+     &               (AC2(ID,IS,IND3)*C3-AC2(ID,IS,IND7)*C7)
+     &                *EY2(ID)
+              IMATRA(ID,IS) = IMATRA(ID,IS) + FXY2
+              IMATDA(ID,IS) = IMATDA(ID,IS) + FXY1
+              IF (KEEP_TRAN) THEN
+                TRAC0(ID,IS,1) = TRAC0(ID,IS,1) - FXY2
+                TRAC1(ID,IS,1) = TRAC1(ID,IS,1) + FXY1
+              ENDIF
+            ENDDO
+          ENDDO
+        ENDDO
+        RETURN
+      ENDIF
       IF (KSPHER.EQ.0 .AND. .NOT.(TESTFL .AND. ITEST.GE.100)
      &    .AND. ALL(IDCMIN(1:ISSTOP).GE.1-MDC)
      &    .AND. ALL(IDCMAX(1:ISSTOP).LE.MDC)) THEN
@@ -5288,11 +5332,13 @@
      &                   RSXBRA     ,RSXSQC     ,REDSXY     ,             41.90 41.80 40.85
      &                   TSXGEO     ,TSXSPT     ,                         40.85
      &                   TSXSPS     ,TRANXY     ,                         40.85
-     &                   LEAKC1     ,RADSXY     ,SPCSIG     )             40.85 30.72
+     &                   LEAKC1     ,RADSXY     ,SPCSIG     ,
+     &                   ISSTOP     ,EXACT_SECTOR,WINDOW )                40.85 30.72
 !
 !*******************************************************************
 !
       USE SWCOMM3                                                         40.41
+      USE SWCOMM4, ONLY: TESTFL
 !
       IMPLICIT NONE
 !
@@ -5449,10 +5495,12 @@
 !
       REAL  ARADSTR, DSDD, SDSDD, S1, ACT1, S2
       REAL  ACT2, S3, ACT3, ACT4, ACT5, ACONTR
-      INTEGER ISC, IDC, IDM, IDP, NDISP
+      REAL  D1, D2, D3, D4, LEAK_SUM
+      INTEGER ISC, IDC, IDM, IDP, NDISP, ISSTOP, ISEG, SEG
 !
       LOGICAL  ANYBIN(MDC,MSC)
-      LOGICAL  WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS
+      LOGICAL  WANT_GENR, WANT_REDS, WANT_TRAN, WANT_RADS, EXACT_SECTOR
+      TYPE(SWEEP_WINDOW_T), INTENT(IN) :: WINDOW
       INTEGER, SAVE :: IENT=0
       CALL STRACE (IENT, 'ADDDIS')
 !
@@ -5463,6 +5511,38 @@
       AREDIST(1:MREDS) = 0.                                               40.85
       ATRANSP(1:MTRNP) = 0.                                               40.85
       ARADSTR          = 0.                                               40.85
+      IF (EXACT_SECTOR .AND. WINDOW%VALID .AND.
+     &    ISSTOP.EQ.MSC .AND. NDISP.EQ.4 .AND. .NOT.TESTFL .AND.
+     &    .NOT.(WANT_GENR .OR. WANT_REDS .OR. WANT_TRAN .OR.
+     &          WANT_RADS)) THEN
+        DO ISC = 1, ISSTOP
+          SDSDD = DDIR * FRINTF * SPCSIG(ISC) * SPCSIG(ISC)
+          DO ISEG = 1, WINDOW%NSEG
+            SEG = ISEG
+!           The general path accumulates directions in physical index order.
+            IF (WINDOW%NSEG.EQ.2) SEG = 3-ISEG
+            D1 = 0.
+            D2 = 0.
+            D3 = 0.
+            D4 = 0.
+            LEAK_SUM = 0.
+!$OMP SIMD PRIVATE(ACT1) REDUCTION(+:D1,D2,D3,D4,LEAK_SUM)
+            DO IDC = WINDOW%FIRST(SEG), WINDOW%LAST(SEG)
+              ACT1 = AC2(IDC,ISC,KCGRD(1))
+              LEAK_SUM = LEAK_SUM + SDSDD*LEAKC1(IDC,ISC)*ACT1
+              D1 = D1 + SDSDD*(DISC0(IDC,ISC,1)+DISC1(IDC,ISC,1)*ACT1)
+              D2 = D2 + SDSDD*(DISC0(IDC,ISC,2)+DISC1(IDC,ISC,2)*ACT1)
+              D3 = D3 + SDSDD*(DISC0(IDC,ISC,3)+DISC1(IDC,ISC,3)*ACT1)
+              D4 = D4 + SDSDD*(DISC0(IDC,ISC,4)+DISC1(IDC,ISC,4)*ACT1)
+            ENDDO
+            LEAKXY(KCGRD(1)) = LEAKXY(KCGRD(1)) + LEAK_SUM
+            ADISSIP(1) = ADISSIP(1) + D1
+            ADISSIP(2) = ADISSIP(2) + D2
+            ADISSIP(3) = ADISSIP(3) + D3
+            ADISSIP(4) = ADISSIP(4) + D4
+          ENDDO
+        ENDDO
+      ELSE
       DO 100 ISC = 1, MSC
         DSDD  = DDIR * FRINTF * SPCSIG(ISC)
         SDSDD = DSDD * SPCSIG(ISC)
@@ -5557,6 +5637,7 @@
           ENDIF
   90    CONTINUE
  100  CONTINUE
+      ENDIF
 !
       DSXWCP(KCGRD(1)) = DSXWCP(KCGRD(1)) + ADISSIP(1)     ! whitecapping         40.67
       DSXSRF(KCGRD(1)) = DSXSRF(KCGRD(1)) + ADISSIP(2)     ! surf break           40.67

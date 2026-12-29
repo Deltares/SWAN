@@ -94,6 +94,9 @@ whitecapping, refraction, solver preparation, and rescaling with reference
 paths, including wrapped windows and budget output. Shared sweep-window
 metadata is checked for wrapped, partial-frequency, empty, and varying
 windows, including the no-current shortcut.
+It compares the ADDDIS uniform-sector dissipation and leak path with the
+general path, including wrapped sectors and fallbacks for varying windows,
+partial frequency ranges, extra budgets, and vegetation.
 It also checks output-spectrum interpolation at grid points, off-grid points,
 obstacles, and dry points.
 
